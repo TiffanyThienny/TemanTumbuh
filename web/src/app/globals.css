@@ -1,0 +1,365 @@
+@import "tailwindcss";
+
+/* Tokens: docs/design/tokens.md (source of truth: docs/design/design-system.md). Warm Nature (ADR 0016). Light theme only. */
+:root {
+  /* Base */
+  --tt-color-background: #fff5e9;
+  --tt-color-surface: #fffdf8;
+  --tt-color-surface-variant: #f6ebdd;
+  --tt-color-neutral-container: #efe5d8;
+  --tt-color-on-surface: #493a32;
+  --tt-color-on-surface-variant: #5a4a40;
+  --tt-color-muted: #6b5a4e;
+  --tt-color-border: #e8d9c6; /* decorative only */
+  --tt-color-border-strong: #8a7767; /* inputs, meaningful boundaries */
+
+  /* Primary - Forest Green */
+  --tt-color-primary: #2f7653;
+  --tt-color-primary-hover: #255f42;
+  --tt-color-on-primary: #ffffff;
+  --tt-color-primary-container: #cfe5d5;
+  --tt-color-on-primary-container: #173d2a;
+
+  /* Secondary - sage (Sage Green panels) */
+  --tt-color-secondary: #3e6b55;
+  --tt-color-on-secondary: #ffffff;
+  --tt-color-secondary-container: #dce9d8;
+  --tt-color-on-secondary-container: #173d2a;
+
+  /* Tertiary - Soft Mustard */
+  --tt-color-tertiary: #7a5a00;
+  --tt-color-on-tertiary: #ffffff;
+  --tt-color-tertiary-container: #f2cc78;
+  --tt-color-on-tertiary-container: #4a3600;
+
+  /* Accent - Soft Terracotta */
+  --tt-color-accent: #a5492a;
+  --tt-color-on-accent: #ffffff;
+  --tt-color-accent-container: #f8dccd;
+  --tt-color-on-accent-container: #5a2410;
+  --tt-color-accent-decor: #e99a78; /* illustrations/decoration only, never text */
+
+  /* Semantic */
+  --tt-color-error: #b3261e;
+  --tt-color-on-error: #ffffff;
+  --tt-color-error-container: #f9dedc;
+  --tt-color-on-error-container: #601410;
+  --tt-color-success: #1f7a44;
+  --tt-color-on-success: #ffffff;
+  --tt-color-success-container: #d3eedc;
+  --tt-color-on-success-container: #0e3b20;
+  --tt-color-warning: #8a5a00;
+  --tt-color-on-warning: #ffffff;
+  --tt-color-warning-container: #fce8b8;
+  --tt-color-on-warning-container: #4a3000;
+  --tt-color-info: #2f6a8e;
+  --tt-color-on-info: #ffffff;
+  --tt-color-info-container: #d9e8f2;
+  --tt-color-on-info-container: #0f3354;
+
+  /* States */
+  --tt-color-disabled-container: #efe5d8;
+  --tt-color-disabled-text: #8a7767;
+  --tt-color-focus-ring: #2f6a8e;
+  --tt-color-inverse-surface: #493a32;
+  --tt-color-inverse-on-surface: #ffffff;
+  --tt-color-inverse-primary: #cfe5d5;
+  --tt-color-scrim: rgb(73 58 50 / 0.4);
+
+  /* Simulation label */
+  --tt-color-simulation-container: var(--tt-color-tertiary-container);
+  --tt-color-on-simulation: var(--tt-color-on-tertiary-container);
+  --tt-color-simulation-border: var(--tt-color-tertiary);
+
+  /* Typography */
+  --tt-font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --tt-font-friendly: var(--font-nunito), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Radius */
+  --tt-radius-xs: 4px;
+  --tt-radius-sm: 8px;
+  --tt-radius-md: 12px;
+  --tt-radius-lg: 16px;
+  --tt-radius-xl: 24px;
+  --tt-radius-full: 9999px;
+
+  /* Elevation (Warm Cocoa shadow colour) */
+  --tt-shadow-1: 0 1px 2px rgb(73 58 50 / 0.08), 0 1px 3px rgb(73 58 50 / 0.06);
+  --tt-shadow-2: 0 2px 6px rgb(73 58 50 / 0.1);
+  --tt-shadow-3: 0 8px 24px rgb(73 58 50 / 0.16);
+
+  /* Spacing (4-pt) */
+  --tt-space-1: 4px;
+  --tt-space-2: 8px;
+  --tt-space-3: 12px;
+  --tt-space-4: 16px;
+  --tt-space-5: 20px;
+  --tt-space-6: 24px;
+  --tt-space-8: 32px;
+  --tt-space-10: 40px;
+  --tt-space-12: 48px;
+  --tt-space-16: 64px;
+
+  /* Border width (design-system §3) */
+  --tt-border-hairline: 1px;
+  --tt-border-strong: 2px;
+
+  /* Icon size (design-system §3) */
+  --tt-icon-sm: 16px;
+  --tt-icon-md: 20px;
+  --tt-icon-lg: 24px;
+  --tt-icon-xl: 32px;
+  --tt-icon-illustration: 96px;
+
+  /* Component height (minimum; 44px touch targets below the md breakpoint) */
+  --tt-height-control: 40px; /* buttons, inputs, selects, search */
+  --tt-height-control-sm: 36px; /* compact buttons in tables and toolbars */
+  --tt-height-icon-button: 36px;
+  --tt-height-chip: 32px;
+  --tt-height-row: 48px;
+  --tt-height-header: 64px;
+
+  /* Motion */
+  --tt-motion-fast: 120ms; /* pressed, hover, focus */
+  --tt-motion-base: 200ms; /* expand/collapse, dropdown, toast */
+  --tt-motion-slow: 300ms; /* dialog, drawer, page-level */
+  --tt-ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --tt-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --tt-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Touch: controls grow to a 44px target below md (768px) and on every coarse-pointer device
+   (tablets 768-1023px in the drawer layout, touch laptops). Mouse desktops keep the dense sizes. */
+@media (max-width: 767.98px), (pointer: coarse) {
+  :root {
+    --tt-height-control: 44px;
+    --tt-height-control-sm: 44px;
+    --tt-height-icon-button: 44px;
+  }
+}
+
+/* Breakpoints (design-system §3): sm 640, md 768, lg 1024, xl 1280, 2xl 1440. */
+@theme {
+  --breakpoint-2xl: 90rem;
+}
+
+@theme inline {
+  --color-background: var(--tt-color-background);
+  --color-surface: var(--tt-color-surface);
+  --color-surface-variant: var(--tt-color-surface-variant);
+  --color-neutral-container: var(--tt-color-neutral-container);
+  --color-on-surface: var(--tt-color-on-surface);
+  --color-on-surface-variant: var(--tt-color-on-surface-variant);
+  --color-muted: var(--tt-color-muted);
+  --color-border: var(--tt-color-border);
+  --color-border-strong: var(--tt-color-border-strong);
+
+  --color-primary: var(--tt-color-primary);
+  --color-primary-hover: var(--tt-color-primary-hover);
+  --color-on-primary: var(--tt-color-on-primary);
+  --color-primary-container: var(--tt-color-primary-container);
+  --color-on-primary-container: var(--tt-color-on-primary-container);
+  --color-secondary: var(--tt-color-secondary);
+  --color-on-secondary: var(--tt-color-on-secondary);
+  --color-secondary-container: var(--tt-color-secondary-container);
+  --color-on-secondary-container: var(--tt-color-on-secondary-container);
+  --color-tertiary: var(--tt-color-tertiary);
+  --color-on-tertiary: var(--tt-color-on-tertiary);
+  --color-tertiary-container: var(--tt-color-tertiary-container);
+  --color-on-tertiary-container: var(--tt-color-on-tertiary-container);
+  --color-accent: var(--tt-color-accent);
+  --color-on-accent: var(--tt-color-on-accent);
+  --color-accent-container: var(--tt-color-accent-container);
+  --color-on-accent-container: var(--tt-color-on-accent-container);
+  --color-accent-decor: var(--tt-color-accent-decor);
+
+  --color-error: var(--tt-color-error);
+  --color-on-error: var(--tt-color-on-error);
+  --color-error-container: var(--tt-color-error-container);
+  --color-on-error-container: var(--tt-color-on-error-container);
+  --color-success: var(--tt-color-success);
+  --color-on-success: var(--tt-color-on-success);
+  --color-success-container: var(--tt-color-success-container);
+  --color-on-success-container: var(--tt-color-on-success-container);
+  --color-warning: var(--tt-color-warning);
+  --color-on-warning: var(--tt-color-on-warning);
+  --color-warning-container: var(--tt-color-warning-container);
+  --color-on-warning-container: var(--tt-color-on-warning-container);
+  --color-info: var(--tt-color-info);
+  --color-on-info: var(--tt-color-on-info);
+  --color-info-container: var(--tt-color-info-container);
+  --color-on-info-container: var(--tt-color-on-info-container);
+
+  --color-disabled-container: var(--tt-color-disabled-container);
+  --color-disabled-text: var(--tt-color-disabled-text);
+  --color-focus-ring: var(--tt-color-focus-ring);
+  --color-inverse-surface: var(--tt-color-inverse-surface);
+  --color-inverse-on-surface: var(--tt-color-inverse-on-surface);
+  --color-inverse-primary: var(--tt-color-inverse-primary);
+  --color-simulation-container: var(--tt-color-simulation-container);
+  --color-on-simulation: var(--tt-color-on-simulation);
+  --color-simulation-border: var(--tt-color-simulation-border);
+  --color-scrim: var(--tt-color-scrim);
+
+  --font-sans: var(--tt-font-sans);
+  --font-friendly: var(--tt-font-friendly);
+
+  --radius-xs: var(--tt-radius-xs);
+  --radius-sm: var(--tt-radius-sm);
+  --radius-md: var(--tt-radius-md);
+  --radius-lg: var(--tt-radius-lg);
+  --radius-xl: var(--tt-radius-xl);
+
+  --shadow-1: var(--tt-shadow-1);
+  --shadow-2: var(--tt-shadow-2);
+  --shadow-3: var(--tt-shadow-3);
+
+  /* Named sizes: h-control, min-h-control, h-control-sm, size-icon-button, h-chip, h-row, h-header */
+  --spacing-control: var(--tt-height-control);
+  --spacing-control-sm: var(--tt-height-control-sm);
+  --spacing-icon-button: var(--tt-height-icon-button);
+  --spacing-chip: var(--tt-height-chip);
+  --spacing-row: var(--tt-height-row);
+  --spacing-header: var(--tt-height-header);
+
+  --ease-enter: var(--tt-ease-enter);
+  --ease-exit: var(--tt-ease-exit);
+  --ease-standard: var(--tt-ease-standard);
+
+  /* Tailwind's default --spacing (0.25rem = 4px) already matches the 4-pt scale: p-4 = 16px. */
+}
+
+html {
+  background: var(--tt-color-background);
+  color: var(--tt-color-on-surface);
+  font-family: var(--tt-font-sans);
+}
+
+body {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Focus indicator: 2px focusRing, offset 2 (design-system §4). */
+:focus-visible {
+  outline: var(--tt-border-strong) solid var(--tt-color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Inputs that receive focus stay clear of the sticky header and the on-screen keyboard. */
+input,
+select,
+textarea {
+  scroll-margin-block: calc(var(--tt-height-header) + var(--tt-space-4));
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only-focusable:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@layer components {
+  /* The one link style (design-system §1 rule "one link style"). */
+  .tt-link {
+    color: var(--tt-color-primary);
+    font-weight: 600;
+    text-decoration-line: underline;
+    text-underline-offset: 2px;
+    border-radius: var(--tt-radius-xs);
+    transition: color var(--tt-motion-fast) var(--tt-ease-standard);
+  }
+  .tt-link:hover {
+    color: var(--tt-color-primary-hover);
+    text-decoration-thickness: 2px;
+  }
+  /* Quiet variant: underline on hover only (table cells, lists). */
+  .tt-link-quiet {
+    color: var(--tt-color-primary);
+    font-weight: 600;
+    text-underline-offset: 2px;
+    border-radius: var(--tt-radius-xs);
+  }
+  .tt-link-quiet:hover {
+    color: var(--tt-color-primary-hover);
+    text-decoration-line: underline;
+  }
+
+  /* Hit area of at least 44x44px around a visually smaller control (chip remove, switch, toast
+     close). The pseudo-element is invisible and centred, so the layout does not change. */
+  .tt-hit {
+    position: relative;
+  }
+  .tt-hit::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+@keyframes tt-shimmer {
+  0% { opacity: 1; }
+  50% { opacity: 0.55; }
+  100% { opacity: 1; }
+}
+
+@keyframes tt-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tt-pop-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes tt-slide-in-left {
+  from { transform: translateX(-100%); }
+  to { transform: none; }
+}
+
+.tt-skeleton {
+  background: var(--tt-color-surface-variant);
+  border-radius: var(--tt-radius-sm);
+  animation: tt-shimmer 1.2s ease-in-out infinite;
+}
+
+.tt-anim-fade {
+  animation: tt-fade-in var(--tt-motion-base) var(--tt-ease-enter) both;
+}
+
+.tt-anim-pop {
+  animation: tt-pop-in var(--tt-motion-base) var(--tt-ease-enter) both;
+}
+
+.tt-anim-dialog {
+  animation: tt-pop-in var(--tt-motion-slow) var(--tt-ease-enter) both;
+}
+
+.tt-anim-drawer {
+  animation: tt-slide-in-left var(--tt-motion-slow) var(--tt-ease-enter) both;
+}
+
+/* Reduced motion: movement becomes an instant change. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .tt-skeleton {
+    animation: none;
+  }
+}

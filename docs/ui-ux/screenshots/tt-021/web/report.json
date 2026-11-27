@@ -1,0 +1,222 @@
+[
+  {
+    "page": "login",
+    "size": "320x640",
+    "innerWidth": 320,
+    "scrollWidth": 320,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "login",
+    "size": "360x800",
+    "innerWidth": 360,
+    "scrollWidth": 360,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "login",
+    "size": "375x812",
+    "innerWidth": 375,
+    "scrollWidth": 375,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "login",
+    "size": "390x844",
+    "innerWidth": 390,
+    "scrollWidth": 390,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "login",
+    "size": "412x915",
+    "innerWidth": 412,
+    "scrollWidth": 412,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "login",
+    "size": "414x896",
+    "innerWidth": 414,
+    "scrollWidth": 414,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "login",
+    "size": "480x900",
+    "innerWidth": 480,
+    "scrollWidth": 480,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "login",
+    "size": "768x1024",
+    "innerWidth": 768,
+    "scrollWidth": 768,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "login",
+    "size": "1024x768",
+    "innerWidth": 1024,
+    "scrollWidth": 1024,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "login",
+    "size": "1280x800",
+    "innerWidth": 1280,
+    "scrollWidth": 1280,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "login",
+    "size": "1440x900",
+    "innerWidth": 1440,
+    "scrollWidth": 1440,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "register",
+    "size": "320x640",
+    "innerWidth": 320,
+    "scrollWidth": 320,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "register",
+    "size": "360x800",
+    "innerWidth": 360,
+    "scrollWidth": 360,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "register",
+    "size": "375x812",
+    "innerWidth": 375,
+    "scrollWidth": 375,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "register",
+    "size": "390x844",
+    "innerWidth": 390,
+    "scrollWidth": 390,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "register",
+    "size": "412x915",
+    "innerWidth": 412,
+    "scrollWidth": 412,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "register",
+    "size": "414x896",
+    "innerWidth": 414,
+    "scrollWidth": 414,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "register",
+    "size": "480x900",
+    "innerWidth": 480,
+    "scrollWidth": 480,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "register",
+    "size": "768x1024",
+    "innerWidth": 768,
+    "scrollWidth": 753,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "register",
+    "size": "1024x768",
+    "innerWidth": 1024,
+    "scrollWidth": 1009,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "register",
+    "size": "1280x800",
+    "innerWidth": 1280,
+    "scrollWidth": 1265,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  },
+  {
+    "page": "register",
+    "size": "1440x900",
+    "innerWidth": 1440,
+    "scrollWidth": 1425,
+    "overflow": false,
+    "consoleErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0
+  }
+]

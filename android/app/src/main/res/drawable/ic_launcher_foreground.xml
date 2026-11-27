@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simple sprout mark: placeholder launcher icon until UI/UX provides final artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#2F7653"
+        android:pathData="M52,78h4V52h-4z" />
+    <path
+        android:fillColor="#2F7653"
+        android:pathData="M54,54C54,40 44,32 32,32C32,46 42,54 54,54z" />
+    <path
+        android:fillColor="#A5492A"
+        android:pathData="M54,50C54,38 63,30 76,30C76,43 67,50 54,50z" />
+</vector>

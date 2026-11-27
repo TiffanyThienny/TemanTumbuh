@@ -1,0 +1,145 @@
+package app
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/temantumbuh/backend/internal/auth"
+)
+
+type consultSetup struct {
+	teacher acct
+	service string
+	slots   []any
+}
+
+func (e *env) consultation() consultSetup {
+	e.t.Helper()
+	tc := e.verifiedTeacher()
+	svc := e.must(e.do("POST", "/teacher/services", tc.Token, map[string]any{"title": "Konsultasi Membaca", "duration_minutes": 30, "price": 50000}), 201)
+	var rules []map[string]any
+	for d := 0; d <= 6; d++ {
+		rules = append(rules, map[string]any{"weekday": d, "start_time": "08:00", "end_time": "12:00"})
+	}
+	e.must(e.do("PUT", "/teacher/availability", tc.Token, map[string]any{"rules": rules}), 200)
+	from := time.Now().In(jakarta).AddDate(0, 0, 3).Format("2006-01-02")
+	sl := e.must(e.do("GET", "/teachers/"+tc.ID+"/slots?service_id="+svc.data()["id"].(string)+"&from="+from+"&days=2", "", nil), 200)
+	if len(sl.list()) < 8 {
+		e.t.Fatalf("expected slots, got %d", len(sl.list()))
+	}
+	return consultSetup{teacher: tc, service: svc.data()["id"].(string), slots: sl.list()}
+}
+
+func TestBookingConcurrencyPreventsDoubleBooking(t *testing.T) {
+	e := newEnv(t)
+	cs := e.consultation()
+	start := cs.slots[0].(map[string]any)["start_at"].(string)
+	parents := make([]acct, 8)
+	for i := range parents {
+		parents[i] = e.register(auth.RoleParent)
+	}
+	var wg sync.WaitGroup
+	codes := make([]int, len(parents))
+	for i, p := range parents {
+		wg.Add(1)
+		go func(i int, tok string) {
+			defer wg.Done()
+			codes[i] = e.do("POST", "/bookings", tok, map[string]any{"service_id": cs.service, "start_at": start}).Code
+		}(i, p.Token)
+	}
+	wg.Wait()
+	created, conflict := 0, 0
+	for _, c := range codes {
+		switch c {
+		case 201:
+			created++
+		case 409:
+			conflict++
+		}
+	}
+	if created != 1 || conflict != len(parents)-1 {
+		t.Fatalf("created=%d conflict=%d codes=%v", created, conflict, codes)
+	}
+	// The taken slot disappears from the authoritative slot list.
+	from := time.Now().In(jakarta).AddDate(0, 0, 3).Format("2006-01-02")
+	sl := e.must(e.do("GET", "/teachers/"+cs.teacher.ID+"/slots?service_id="+cs.service+"&from="+from+"&days=2", "", nil), 200)
+	for _, s := range sl.list() {
+		if s.(map[string]any)["start_at"] == start {
+			t.Fatal("booked slot still offered")
+		}
+	}
+	// Times not generated from availability are rejected.
+	odd, _ := time.Parse(time.RFC3339, start)
+	e.must(e.do("POST", "/bookings", parents[1].Token, map[string]any{"service_id": cs.service, "start_at": odd.Add(7 * time.Minute)}), 409)
+}
+
+func TestConsultationPaymentFlowAndLatePaymentRefund(t *testing.T) {
+	e := newEnv(t)
+	cs := e.consultation()
+	start := cs.slots[1].(map[string]any)["start_at"].(string)
+	a := e.register(auth.RoleParent)
+	b := e.register(auth.RoleParent)
+
+	bk := e.must(e.do("POST", "/bookings", a.Token, map[string]any{"service_id": cs.service, "start_at": start, "topic_note": "Anak sulit fokus"}), 201)
+	bookingA := bk.data()["id"].(string)
+	o := e.must(e.do("POST", "/orders", a.Token, map[string]any{"type": "CONSULTATION", "booking_id": bookingA}), 201)
+	_, codeA := orderCode(o)
+	if o.data()["total_amount"].(float64) != 50000 {
+		t.Fatal("consultation price must come from service")
+	}
+	// Hold lapses before A pays; B takes the slot and pays.
+	if _, err := testDB.Pool.Exec(context.Background(), `UPDATE consultation_bookings SET hold_expires_at=now()-interval '1 minute' WHERE id=$1`, bookingA); err != nil {
+		t.Fatal(err)
+	}
+	bk2 := e.must(e.do("POST", "/bookings", b.Token, map[string]any{"service_id": cs.service, "start_at": start}), 201)
+	bookingB := bk2.data()["id"].(string)
+	o2 := e.must(e.do("POST", "/orders", b.Token, map[string]any{"type": "CONSULTATION", "booking_id": bookingB}), 201)
+	_, codeB := orderCode(o2)
+	e.must(e.notification(codeB, "settlement", "", "50000.00"), 200)
+	gb := e.must(e.do("GET", "/bookings/"+bookingB, b.Token, nil), 200)
+	if gb.data()["status"] != "WAITING_CONFIRMATION" {
+		t.Fatalf("B booking: %v", gb.data()["status"])
+	}
+	e.must(e.do("GET", "/bookings/"+bookingB, a.Token, nil), 404) // cross-user access denied
+	if e.count(`SELECT count(*) FROM notifications WHERE user_id=$1 AND type='BOOKING_NEW'`, cs.teacher.ID) != 1 {
+		t.Fatal("teacher not notified of new booking")
+	}
+
+	// A's payment arrives late: the slot is gone → cancelled with a refund request, never double-booked.
+	e.must(e.notification(codeA, "settlement", "", "50000.00"), 200)
+	ga := e.must(e.do("GET", "/bookings/"+bookingA, a.Token, nil), 200)
+	if ga.data()["status"] != "CANCELLED" || ga.data()["cancel_reason"] != "SLOT_UNAVAILABLE" {
+		t.Fatalf("A booking: %v %v", ga.data()["status"], ga.data()["cancel_reason"])
+	}
+	if e.count(`SELECT count(*) FROM refunds r JOIN orders o ON o.id=r.order_id WHERE o.order_code=$1 AND r.status='REQUESTED'`, codeA) != 1 {
+		t.Fatal("no refund request for late payment")
+	}
+	if e.count(`SELECT count(*) FROM consultation_bookings WHERE teacher_id=$1 AND start_at=$2 AND status IN ('PENDING_PAYMENT','WAITING_CONFIRMATION','CONFIRMED')`, cs.teacher.ID, start) != 1 {
+		t.Fatal("double booking")
+	}
+
+	// Teacher confirms with a meeting link; http links are rejected.
+	e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/accept", cs.teacher.Token, map[string]any{"meeting_url": "http://insecure.example"}), 422)
+	other := e.verifiedTeacher()
+	e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/accept", other.Token, map[string]any{"meeting_url": "https://meet.example/x"}), 404)
+	acc := e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/accept", cs.teacher.Token, map[string]any{"meeting_url": "https://meet.example/abc"}), 200)
+	if acc.data()["status"] != "CONFIRMED" {
+		t.Fatal("not confirmed")
+	}
+	e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/complete", cs.teacher.Token, nil), 409) // not started yet
+	e.must(e.do("POST", "/bookings/"+bookingB+"/review", b.Token, map[string]any{"rating": 5}), 409)
+	// Commission stays PENDING until the consultation is completed.
+	if e.count(`SELECT count(*) FROM commissions c JOIN orders o ON o.id=c.order_id WHERE o.order_code=$1 AND c.status='PENDING'`, codeB) != 1 {
+		t.Fatal("consultation commission should be pending")
+	}
+	// Parent cancels ≥24h before → refund requested, commission void.
+	e.must(e.do("POST", "/bookings/"+bookingB+"/cancel", b.Token, map[string]any{"reason": "Anak sakit"}), 200)
+	if e.count(`SELECT count(*) FROM commissions c JOIN orders o ON o.id=c.order_id WHERE o.order_code=$1 AND c.status='VOID'`, codeB) != 1 {
+		t.Fatal("commission not voided on cancel")
+	}
+	if e.count(`SELECT count(*) FROM notifications WHERE user_id=$1 AND type='BOOKING_CANCELLED'`, cs.teacher.ID) != 1 {
+		t.Fatal("teacher not notified of cancellation")
+	}
+}

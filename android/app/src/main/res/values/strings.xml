@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TemanTumbuh</string>
+    <string name="notification_channel_id" translatable="false">temantumbuh_default</string>
+    <string name="notification_channel_name">Notifikasi TemanTumbuh</string>
+</resources>

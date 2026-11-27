@@ -1,0 +1,1 @@
+{"data":{"tokens":{"access_token":"REDACTED.ACCESS.TOKEN","refresh_token":"REDACTED-REFRESH-TOKEN","token_type":"Bearer","expires_in":900},"user":{"id":"39d9b002-adef-4617-a3da-6abb853e2bb4","name":"Orang Tua Demo","email":"ortu.demo@temantumbuh.local","phone":null,"role":"PARENT","status":"ACTIVE","language":"id","created_at":"2026-10-23T05:30:09.52312+07:00"}}}

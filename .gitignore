@@ -1,0 +1,19 @@
+# Workspace-local toolchain (JDK, Android SDK, Gradle) — disposable
+.tools/
+
+# Android build
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/google-services.json
+android/captures/
+android/.kotlin/
+# Backend: secrets, local data, uploads
+backend/.env
+backend/.devdata/
+backend/storage/
+*.service-account.json
+firebase-adminsdk*.json
