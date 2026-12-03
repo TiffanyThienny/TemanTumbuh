@@ -62,7 +62,7 @@ The demo environment is fully separate from the primary local setup. Each run be
 | MongoDB database | `temantumbuh` | `temantumbuh_demo` |
 | Redis | `redis://127.0.0.1:6379/0` | `redis://127.0.0.1:6379/1` (cache keys `tt:v1:…` are not namespaced per database, so the index separates them) |
 | Storage | `.tools\devstorage-local` | `.tools\devstorage-demo` |
-| Midtrans, FCM | as configured (empty locally) | always unset |
+| Midtrans, FCM | as configured (empty locally) | FCM always unset; Midtrans unset, or **Sandbox only** with `-MidtransSandbox` (TT-029) |
 | Background workers | on | off by default (`-Workers` to enable), so the demo data stays stable for QA |
 | Accounts | real local accounts | `parent.rina`, `parent.budi`, `parent.sari`, `parent.dodi`, `guru.ani`, `guru.bayu`, `guru.citra`, `guru.dimas` `@demo.temantumbuh.local`, plus the demo Admin |
 
@@ -246,8 +246,8 @@ Working directory: any, a third PowerShell window. Do not use the demo API from 
    ```powershell
    Invoke-RestMethod http://127.0.0.1:8081/api/v1/health/ready
    ```
-   - **Expected:** `postgres`, `redis` and `mongo` are `up`, and `midtrans` and `fcm` are `not_configured`.
-   - **Stop if:** `mongo` is `down`, or `midtrans` is anything but `not_configured`.
+   - **Expected:** `postgres`, `redis` and `mongo` are `up`, `fcm` is `not_configured`, and `midtrans` is `not_configured` (or `configured` when started with `-MidtransSandbox`).
+   - **Stop if:** `mongo` is `down`, or `midtrans` is `configured` although you did not pass `-MidtransSandbox`.
 2. PostgreSQL is the demo database. Two checks: the demo login must work on 8081, and the **primary** API on 8080 must actively reject it, because demo accounts exist only in `temantumbuh_demo`. The snippet prints neither the password nor any token. The request body holds the password in plaintext until `Remove-Variable`.
    ```powershell
    $sec = Read-Host -AsSecureString "Demo password"
@@ -328,3 +328,24 @@ Get-FileHash -Algorithm SHA256 "$out\api.exe"
 go version -m "$out\api.exe"              # Go version and module info (no VCS info: the repo has no Git)
 ```
 The build does not touch any database. Replacing a running API is a separate, approved step: stop the old process, start the new binary with the same environment, and check `GET /api/v1/health/ready`. The new binary refuses to start on a database that is not MANAGED and UTF8, and it never migrates.
+
+## Midtrans Sandbox on the demo API (TT-029)
+The Android debug app pays through the backend's real Midtrans flow, also in demo mode. Without keys, checkout answers 503 `PAYMENT_NOT_CONFIGURED`, and the app says payment is not active.
+
+To enable the Sandbox (never production keys):
+1. Get the Sandbox keys from https://dashboard.sandbox.midtrans.com (Settings → Access Keys). Do not paste them into chat, files in the repo or tickets.
+2. Stop the running demo API with Ctrl+C in its window. A restart signs every demo user out, because a new `JWT_SECRET` is generated; log in again in the app.
+3. Start it with the switch:
+   ```powershell
+   powershell -File .\docs\setup\scripts\demo-api.ps1 -MidtransSandbox
+   ```
+   - The script asks for the server key with a hidden prompt and then for the client key. Alternatively, set `$env:TT_DEMO_MIDTRANS_SERVER_KEY` and `$env:TT_DEMO_MIDTRANS_CLIENT_KEY` in your own shell first; for the server key use `Read-Host -AsSecureString` rather than typing it on a command line that lands in history.
+   - The script refuses keys that do not start with `SB-Mid-server-` / `SB-Mid-client-`, forces `MIDTRANS_IS_PRODUCTION=false` and never prints the keys.
+4. Check: `Invoke-RestMethod http://127.0.0.1:8081/api/v1/health/ready` shows `midtrans: configured`.
+
+There is no notification URL, because no public port or tunnel is used. The status is confirmed by the backend's Get Status re-check:
+- every time the app returns from the Snap page;
+- when the parent taps "Periksa Status" (`POST /orders/{id}/refresh-status`);
+- with `-Workers`, by the reconciliation worker.
+
+Paying in Snap: use the Midtrans Sandbox simulator or the Sandbox test cards from the Midtrans docs.

@@ -157,7 +157,7 @@ export default function AdminContentPage() {
               },
               { key: "k", header: "Kunci", cell: (c) => <code className="text-xs">{c.key}</code> },
               { key: "w", header: "Kata (ID / EN)", cell: (c) => `${c.word_id ?? "–"} / ${c.word_en ?? "–"}`, hideOnMobile: true },
-              { key: "q", header: "Jumlah", align: "right", cell: (c) => c.quantity ?? "–", hideOnMobile: true },
+              { key: "q", header: "Jumlah", align: "right", cell: (c) => c.quantity ?? "1", hideOnMobile: true },
               { key: "o", header: "Urutan", align: "right", cell: (c) => c.sort_order },
               { key: "s", header: "Status", cell: (c) => <ActiveBadge active={c.is_active} /> },
               {

@@ -3,12 +3,13 @@ package app
 import (
 	"context"
 	"fmt"
-	"net/url"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata" // Asia/Jakarta on hosts without zoneinfo (e.g. Windows)
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -30,10 +31,39 @@ var jakarta = func() *time.Location {
 
 const (
 	bookingLeadTime      = 2 * time.Hour  // earliest bookable start from now
-	parentChangeDeadline = 24 * time.Hour // parent cancel/reschedule must be ≥24h before start
+	parentChangeDeadline = 48 * time.Hour // parent cancel/reschedule must be ≥48h (H-2) before start
 )
 
 var activeBookingStatuses = []string{"PENDING_PAYMENT", "WAITING_CONFIRMATION", "CONFIRMED"}
+
+// bookingMaxDate is the last bookable calendar day (TT-032): the Asia/Jakarta date of now plus one calendar
+// month, clamped to the end of the target month (Jan 31 -> Feb 28/29, not Mar 3 as time.AddDate would give).
+// It is returned as midnight Asia/Jakarta; a slot is allowed when its Jakarta start date is on or before it.
+func bookingMaxDate(now time.Time) time.Time {
+	y, m, d := now.In(jakarta).Date()
+	first := time.Date(y, m, 1, 0, 0, 0, 0, jakarta).AddDate(0, 1, 0)
+	if last := first.AddDate(0, 1, -1).Day(); d > last {
+		d = last
+	}
+	return time.Date(first.Year(), first.Month(), d, 0, 0, 0, 0, jakarta)
+}
+
+// bookingCutoff is the first instant that is too far ahead to book: midnight Asia/Jakarta after bookingMaxDate.
+func (s *Server) bookingCutoff() (cutoff time.Time, maxDate string) {
+	m := bookingMaxDate(s.now())
+	return m.AddDate(0, 0, 1), m.Format("2006-01-02")
+}
+
+// checkBookingHorizon refuses a start beyond the booking limit with 422 BOOKING_TOO_FAR (TT-032).
+func (s *Server) checkBookingHorizon(start time.Time) error {
+	cutoff, maxDate := s.bookingCutoff()
+	if start.Before(cutoff) {
+		return nil
+	}
+	return &httpx.Error{Status: http.StatusUnprocessableEntity, Code: "BOOKING_TOO_FAR",
+		Message: "Jadwal hanya bisa dipesan paling lambat 1 bulan ke depan (sampai " + maxDate + ").",
+		Details: map[string]string{"max_date": maxDate}}
+}
 
 // ---------- services ----------
 
@@ -274,6 +304,7 @@ func (s *Server) computeSlots(ctx context.Context, q platform.Querier, teacherID
 		return nil, err
 	}
 	earliest := s.now().Add(bookingLeadTime)
+	cutoff, _ := s.bookingCutoff() // TT-032: never offer a slot beyond the booking limit
 	out := []Slot{}
 	for d := 0; d < days; d++ {
 		day := from.AddDate(0, 0, d)
@@ -286,7 +317,7 @@ func (s *Server) computeSlots(ctx context.Context, q platform.Querier, teacherID
 			for m := a; m+duration <= b; m += duration {
 				st := time.Date(day.Year(), day.Month(), day.Day(), m/60, m%60, 0, 0, jakarta)
 				sl := Slot{StartAt: st.UTC(), EndAt: st.Add(time.Duration(duration) * time.Minute).UTC()}
-				if sl.StartAt.Before(earliest) {
+				if sl.StartAt.Before(earliest) || !sl.StartAt.Before(cutoff) {
 					continue
 				}
 				free := true
@@ -343,7 +374,7 @@ func (s *Server) teacherSlots(c *gin.Context) {
 		httpx.Fail(c, httpx.Field("days", "1 sampai 14"))
 		return
 	}
-	from := time.Now().In(jakarta)
+	from := s.now().In(jakarta)
 	if f := c.Query("from"); f != "" {
 		if from, err = time.ParseInLocation("2006-01-02", f, jakarta); err != nil {
 			httpx.Fail(c, httpx.Field("from", "format YYYY-MM-DD"))
@@ -387,6 +418,8 @@ func (s *Server) slotIsOffered(ctx context.Context, q platform.Querier, teacherI
 
 // ---------- bookings ----------
 
+// BookingDTO is the booking for every role. It has no `meeting_url`: consultations happen only in the in-app
+// chat (TT-031, ADR 0019). The column is kept; the API never reads or writes it.
 type BookingDTO struct {
 	ID      uuid.UUID   `json:"id"`
 	Service *ServiceDTO `json:"service"`
@@ -400,7 +433,6 @@ type BookingDTO struct {
 	Price         int64      `json:"price"`
 	Status        string     `json:"status"`
 	TopicNote     string     `json:"topic_note"`
-	MeetingURL    *string    `json:"meeting_url"`
 	TeacherNotes  *string    `json:"teacher_notes"`
 	CancelReason  *string    `json:"cancel_reason"`
 	HoldExpiresAt *time.Time `json:"hold_expires_at"`
@@ -411,7 +443,7 @@ type BookingDTO struct {
 }
 
 const bookingSelect = `SELECT b.id, ` + "cs.id, cs.teacher_id, cs.title, cs.description, cs.duration_minutes, cs.price, cs.is_active, cs.is_suspended" + `,
-	t.id, t.name, tp.photo_key, p.id, p.name, b.start_at, b.end_at, b.price, b.status, b.topic_note, b.meeting_url, b.teacher_notes,
+	t.id, t.name, tp.photo_key, p.id, p.name, b.start_at, b.end_at, b.price, b.status, b.topic_note, b.teacher_notes,
 	b.cancel_reason, b.hold_expires_at, b.order_id, o.status, r.id, r.rating, r.comment, r.created_at, b.created_at
 	FROM consultation_bookings b JOIN consultation_services cs ON cs.id=b.service_id JOIN users t ON t.id=b.teacher_id
 	LEFT JOIN teacher_profiles tp ON tp.user_id=b.teacher_id JOIN users p ON p.id=b.parent_id
@@ -427,7 +459,7 @@ func (s *Server) scanBooking(r pgx.Row) (*BookingDTO, error) {
 	sv := b.Service
 	err := r.Scan(&b.ID, &sv.ID, &sv.TeacherID, &sv.Title, &sv.Description, &sv.DurationMinutes, &sv.Price, &sv.IsActive, &sv.IsSuspended,
 		&b.Teacher.ID, &b.Teacher.Name, &photo, &b.Parent.ID, &b.Parent.Name, &b.StartAt, &b.EndAt, &b.Price, &b.Status, &b.TopicNote,
-		&b.MeetingURL, &b.TeacherNotes, &b.CancelReason, &b.HoldExpiresAt, &b.OrderID, &b.PaymentStatus, &rid, &rating, &comment, &rcreated, &b.CreatedAt)
+		&b.TeacherNotes, &b.CancelReason, &b.HoldExpiresAt, &b.OrderID, &b.PaymentStatus, &rid, &rating, &comment, &rcreated, &b.CreatedAt)
 	b.Teacher.PhotoURL = s.publicURL(photo)
 	if rid != nil {
 		b.Review = &ReviewDTO{ID: *rid, BookingID: b.ID, Rating: *rating, Comment: *comment, ParentName: b.Parent.Name, CreatedAt: *rcreated}
@@ -521,6 +553,11 @@ func (s *Server) createBooking(c *gin.Context) {
 		TopicNote string    `json:"topic_note" binding:"max=500"`
 	}
 	if err := httpx.Bind(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	// TT-032: refuse a start beyond the booking limit before any hold, insert or order.
+	if err := s.checkBookingHorizon(req.StartAt); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
@@ -683,7 +720,7 @@ func (s *Server) parentCancelBooking(c *gin.Context) {
 			return nil
 		case "WAITING_CONFIRMATION", "CONFIRMED":
 			if b.StartAt.Sub(s.now()) < parentChangeDeadline {
-				return httpx.Conflict("INVALID_TRANSITION", "Pembatalan hanya bisa dilakukan paling lambat 24 jam sebelum jadwal")
+				return httpx.Conflict("INVALID_TRANSITION", "Pembatalan hanya bisa dilakukan paling lambat 48 jam (H-2) sebelum jadwal")
 			}
 			return s.cancelBookingTx(ctx, tx, b, "CANCELLED", req.Reason, me(c).ID, auth.RoleParent)
 		}
@@ -697,6 +734,9 @@ func (s *Server) parentCancelBooking(c *gin.Context) {
 }
 
 func (s *Server) rescheduleTx(ctx context.Context, tx pgx.Tx, b *bookingRow, start time.Time, actorRole string) error {
+	if err := s.checkBookingHorizon(start); err != nil { // TT-032, before any write
+		return err
+	}
 	ok, err := s.slotIsOffered(ctx, tx, b.TeacherID, b.Duration, start, &b.ID)
 	if err != nil {
 		return err
@@ -750,7 +790,7 @@ func (s *Server) parentRescheduleBooking(c *gin.Context) {
 			return invalid(b.Status)
 		}
 		if b.StartAt.Sub(s.now()) < parentChangeDeadline {
-			return httpx.Conflict("INVALID_TRANSITION", "Perubahan jadwal hanya bisa dilakukan paling lambat 24 jam sebelum jadwal")
+			return httpx.Conflict("INVALID_TRANSITION", "Perubahan jadwal hanya bisa dilakukan paling lambat 48 jam (H-2) sebelum jadwal")
 		}
 		return s.rescheduleTx(ctx, tx, b, req.StartAt, auth.RoleParent)
 	})
@@ -770,32 +810,23 @@ func (s *Server) teacherRescheduleBooking(c *gin.Context) {
 	})
 }
 
-func validMeetingURL(u string) bool {
-	p, err := url.Parse(u)
-	return err == nil && p.Scheme == "https" && p.Host != "" && len(u) <= 500
-}
-
+// teacherAcceptBooking confirms a booking. The body is empty or `{}`: there is no meeting link any more
+// (TT-031, ADR 0019), and any field, including `meeting_url`, is refused with 422.
 func (s *Server) teacherAcceptBooking(c *gin.Context) {
-	var req struct {
-		MeetingURL string `json:"meeting_url" binding:"required"`
-	}
-	if err := httpx.Bind(c, &req); err != nil {
+	var req struct{}
+	if err := bindStrict(c, &req, true); err != nil {
 		httpx.Fail(c, err)
-		return
-	}
-	if !validMeetingURL(req.MeetingURL) {
-		httpx.Fail(c, httpx.Field("meeting_url", "harus URL https yang valid"))
 		return
 	}
 	s.bookingAction(c, auth.RoleTeacher, func(ctx context.Context, tx pgx.Tx, b *bookingRow) error {
 		if b.Status != "WAITING_CONFIRMATION" {
 			return invalid(b.Status)
 		}
-		if _, err := tx.Exec(ctx, `UPDATE consultation_bookings SET status='CONFIRMED', meeting_url=$2, updated_at=now() WHERE id=$1`, b.ID, req.MeetingURL); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE consultation_bookings SET status='CONFIRMED', updated_at=now() WHERE id=$1`, b.ID); err != nil {
 			return err
 		}
 		return notify.Send(ctx, tx, notify.Event{UserID: b.ParentID, Type: "BOOKING_CONFIRMED", Category: "CONSULTATION", Title: "Konsultasi dikonfirmasi",
-			Body:     "Guru mengonfirmasi konsultasi " + fmtWIB(b.StartAt) + ". Tautan pertemuan tersedia di detail booking.",
+			Body:     "Guru mengonfirmasi konsultasi " + fmtWIB(b.StartAt) + ". Sesi chat dibuka di aplikasi mulai 10 menit sebelum jadwal.",
 			DeepLink: "bookings/" + b.ID.String(), DedupeKey: "booking-confirmed:" + b.ID.String() + ":" + b.StartAt.Format(time.RFC3339)})
 	})
 }
@@ -895,21 +926,21 @@ func (s *Server) teacherCompleteBooking(c *gin.Context) { s.finishBooking(c, "CO
 func (s *Server) teacherNoShowBooking(c *gin.Context)   { s.finishBooking(c, "NO_SHOW") }
 
 func (s *Server) teacherPatchBooking(c *gin.Context) {
+	// Only teacher_notes (TT-031): `meeting_url` and any other field are refused with 422.
 	var req struct {
-		MeetingURL   *string `json:"meeting_url"`
-		TeacherNotes *string `json:"teacher_notes" binding:"omitempty,max=2000"`
+		TeacherNotes *string `json:"teacher_notes"`
 	}
-	if err := httpx.Bind(c, &req); err != nil {
+	if err := bindStrict(c, &req, false); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	if req.MeetingURL != nil && !validMeetingURL(*req.MeetingURL) {
-		httpx.Fail(c, httpx.Field("meeting_url", "harus URL https yang valid"))
+	if req.TeacherNotes != nil && utf8.RuneCountInString(*req.TeacherNotes) > 2000 {
+		httpx.Fail(c, httpx.Field("teacher_notes", "maksimal 2000"))
 		return
 	}
 	s.bookingAction(c, auth.RoleTeacher, func(ctx context.Context, tx pgx.Tx, b *bookingRow) error {
-		_, err := tx.Exec(ctx, `UPDATE consultation_bookings SET meeting_url=COALESCE($2,meeting_url), teacher_notes=COALESCE($3,teacher_notes), updated_at=now() WHERE id=$1`,
-			b.ID, req.MeetingURL, req.TeacherNotes)
+		_, err := tx.Exec(ctx, `UPDATE consultation_bookings SET teacher_notes=COALESCE($2,teacher_notes), updated_at=now() WHERE id=$1`,
+			b.ID, req.TeacherNotes)
 		return err
 	})
 }

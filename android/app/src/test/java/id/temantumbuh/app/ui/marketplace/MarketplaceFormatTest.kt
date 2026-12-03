@@ -1,6 +1,7 @@
 package id.temantumbuh.app.ui.marketplace
 
 import id.temantumbuh.app.domain.model.Category
+import id.temantumbuh.app.inId
 import id.temantumbuh.app.domain.model.Material
 import id.temantumbuh.app.domain.model.MaterialAccess
 import id.temantumbuh.app.ui.components.OwnershipState
@@ -17,21 +18,21 @@ class MarketplaceFormatTest {
 
     @Test
     fun `material type is human text, never the raw enum`() {
-        assertEquals("Video", materialTypeLabel("VIDEO"))
-        assertEquals("Lembar kerja", materialTypeLabel("WORKSHEET"))
-        assertEquals("Gambar", materialTypeLabel("IMAGE"))
-        assertEquals("Audio", materialTypeLabel("AUDIO"))
-        assertEquals("PDF", materialTypeLabel("PDF"))
-        assertEquals("Baru", materialTypeLabel("BARU"))
-        assertEquals("Bahasa Indonesia", languageLabel("id"))
-        assertEquals("English", languageLabel("en"))
+        assertEquals("Video", materialTypeLabel("VIDEO").inId)
+        assertEquals("Lembar kerja", materialTypeLabel("WORKSHEET").inId)
+        assertEquals("Gambar", materialTypeLabel("IMAGE").inId)
+        assertEquals("Audio", materialTypeLabel("AUDIO").inId)
+        assertEquals("PDF", materialTypeLabel("PDF").inId)
+        assertEquals("Baru", materialTypeLabel("BARU").inId)
+        assertEquals("Bahasa Indonesia", languageLabel("id").inId)
+        assertEquals("English", languageLabel("en").inId)
     }
 
     @Test
     fun `price 0 is never shown as free`() {
-        assertEquals("Rp 25.000", priceLabel(m()))
-        assertEquals("Khusus langganan", priceLabel(m(price = 0, eligible = true)))
-        assertEquals("Belum dijual", priceLabel(m(price = 0, eligible = false)))
+        assertEquals("Rp 25.000", priceLabel(m()).inId)
+        assertEquals("Khusus langganan", priceLabel(m(price = 0, eligible = true)).inId)
+        assertEquals("Belum dijual", priceLabel(m(price = 0, eligible = false)).inId)
     }
 
     @Test
@@ -47,8 +48,8 @@ class MarketplaceFormatTest {
         assertEquals(DetailCta.NOT_FOR_SALE, detailCta(m(price = 0)))
         assertTrue(DetailCta.OPEN_SUBSCRIPTION.canOpen)
         assertFalse(DetailCta.BUY.canOpen)
-        assertEquals("Sudah dimiliki", accessStatusLabel(DetailCta.OPEN_OWNED))
-        assertNull(accessStatusLabel(DetailCta.BUY))
+        assertEquals("Sudah dimiliki", accessStatusLabel(DetailCta.OPEN_OWNED)?.inId)
+        assertNull(accessStatusLabel(DetailCta.BUY)?.inId)
     }
 
     @Test
@@ -60,8 +61,8 @@ class MarketplaceFormatTest {
 
     @Test
     fun `meta line shows type and subscription hint only for paid eligible`() {
-        assertEquals("Video · Bisa dengan langganan", materialMeta(m(eligible = true, type = "VIDEO")))
-        assertEquals("PDF", materialMeta(m(price = 0, eligible = true)))
+        assertEquals("Video · Bisa dengan langganan", materialMeta(m(eligible = true, type = "VIDEO")).inId)
+        assertEquals("PDF", materialMeta(m(price = 0, eligible = true)).inId)
     }
 
     @Test
@@ -89,9 +90,9 @@ class MarketplaceFormatTest {
     fun `active chips use real category names and server sort values only`() {
         val cats = listOf(Category("c1", "MARKETPLACE", name = "Huruf"))
         val chips = activeFilterChips(MarketFilters("c1", "popular", null, 50_000, true), cats)
-        assertEquals(listOf("Huruf", "Terpopuler", "Sampai Rp 50.000", "Bisa dengan langganan"), chips.map { it.label })
+        assertEquals(listOf("Huruf", "Terpopuler", "Sampai Rp 50.000", "Bisa dengan langganan"), chips.map { it.label.inId })
         assertTrue(activeFilterChips(MarketFilters(), cats).isEmpty())
         assertEquals(setOf("newest", "popular", "price_asc", "price_desc"), SORT_OPTIONS.map { it.value }.toSet())
-        assertEquals("Rp 1.000 – Rp 2.000", priceRangeLabel(1000, 2000))
+        assertEquals("Rp 1.000 – Rp 2.000", priceRangeLabel(1000, 2000)?.inId)
     }
 }

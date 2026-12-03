@@ -9,7 +9,7 @@ import (
 func TestAuthRegisterLoginRefreshRotation(t *testing.T) {
 	e := newEnv(t)
 	p := e.register(auth.RoleParent)
-	e.must(e.do("POST", "/auth/register/parent", "", map[string]any{"name": "Dup", "email": p.Email, "password": "secret123"}), 409)
+	e.must(e.do("POST", "/auth/register/parent", "", map[string]any{"name": "Dup", "email": p.Email, "password": testPassword}), 409)
 	if r := e.do("POST", "/auth/register/parent", "", map[string]any{"name": "X", "email": "bad", "password": "short"}); r.Code != 422 {
 		t.Fatalf("validation: %d %s", r.Code, r.Raw)
 	}
@@ -45,21 +45,21 @@ func TestRoleAuthorizationIsServerSide(t *testing.T) {
 func TestPasswordChangeAndSuspensionInvalidateTokens(t *testing.T) {
 	e := newEnv(t)
 	p := e.register(auth.RoleParent)
-	e.must(e.do("POST", "/me/password", p.Token, map[string]any{"current_password": "nope12345", "new_password": "newpass123"}), 422)
-	e.must(e.do("POST", "/me/password", p.Token, map[string]any{"current_password": "secret123", "new_password": "newpass123"}), 204)
+	e.must(e.do("POST", "/me/password", p.Token, map[string]any{"current_password": "nope12345", "new_password": "BaruLagi#2026"}), 422)
+	e.must(e.do("POST", "/me/password", p.Token, map[string]any{"current_password": testPassword, "new_password": "BaruLagi#2026"}), 204)
 	e.must(e.do("GET", "/me", p.Token, nil), 401) // old access token rejected (token_version bumped)
 	e.must(e.do("POST", "/auth/refresh", "", map[string]any{"refresh_token": p.Refresh}), 401)
-	r := e.must(e.do("POST", "/auth/login", "", map[string]any{"email": p.Email, "password": "newpass123"}), 200)
+	r := e.must(e.do("POST", "/auth/login", "", map[string]any{"email": p.Email, "password": "BaruLagi#2026"}), 200)
 	tok := r.data()["tokens"].(map[string]any)["access_token"].(string)
 
 	admin := e.admin()
 	e.must(e.do("POST", "/admin/users/"+p.ID+"/suspend", admin.Token, map[string]any{"reason": "uji coba"}), 200)
 	e.must(e.do("GET", "/me", tok, nil), 401)
-	if r := e.do("POST", "/auth/login", "", map[string]any{"email": p.Email, "password": "newpass123"}); r.Code != 403 || r.errCode() != "ACCOUNT_SUSPENDED" {
+	if r := e.do("POST", "/auth/login", "", map[string]any{"email": p.Email, "password": "BaruLagi#2026"}); r.Code != 403 || r.errCode() != "ACCOUNT_SUSPENDED" {
 		t.Fatalf("suspended login: %d %s", r.Code, r.Raw)
 	}
 	e.must(e.do("POST", "/admin/users/"+p.ID+"/activate", admin.Token, nil), 200)
-	e.must(e.do("POST", "/auth/login", "", map[string]any{"email": p.Email, "password": "newpass123"}), 200)
+	e.must(e.do("POST", "/auth/login", "", map[string]any{"email": p.Email, "password": "BaruLagi#2026"}), 200)
 }
 
 func TestLastAdminCannotBeSuspended(t *testing.T) {

@@ -74,3 +74,12 @@ A booking holds its slot for `booking_hold_minutes` (default 30) and the Snap ex
 ## Testing without credentials
 
 `go test ./...` covers signature verification, amount/order checks, duplicate and out-of-order notifications, all status transitions, refunds, subscription activation, and consultation late payment using a test-only provider mock and an `httptest` Midtrans server. These tests do not prove connectivity to Midtrans; the Sandbox scenarios above require real Sandbox keys and a tunnel.
+
+## Demo API and Android debug app (TT-029)
+The demo API (`127.0.0.1:8081`, `temantumbuh_demo`) gets Sandbox keys only through `docs/setup/scripts/demo-api.ps1 -MidtransSandbox` (see `docs/setup/local-development.md`, "Midtrans Sandbox on the demo API"). The Android debug demo build no longer simulates purchases. Material, monthly plan and new consultation bookings use:
+1. `POST /bookings` (consultations only);
+2. `POST /orders`;
+3. the Snap `redirect_url` in a Custom Tab;
+4. `POST /orders/{id}/refresh-status` on every return.
+
+The write guard allows only those payment writes (ADR 0017, TT-029 amendment).

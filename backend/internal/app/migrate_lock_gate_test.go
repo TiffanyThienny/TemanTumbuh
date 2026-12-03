@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -85,7 +86,7 @@ func TestMigrateGateDirectCaller(t *testing.T) {
 
 	// Empty database: applied; then MANAGED + UTF8: nothing to do, nothing changes.
 	applied, err := db.Migrate(ctx, migrations.FS, good)
-	if err != nil || len(applied) != 1 || applied[0] != "0001_init" {
+	if err != nil || !reflect.DeepEqual(applied, embeddedVersions(t)) {
 		t.Fatalf("NEW: %v %v", applied, err)
 	}
 	managed := catalogSnapshot(t, db)
@@ -129,14 +130,14 @@ func TestMigrateGateRefusesUnsafeStates(t *testing.T) {
 	}
 	mustExec(t, db, `INSERT INTO schema_migrations(version) VALUES ('0099_unknown')`)
 	before = catalogSnapshot(t, db)
-	pending := migrationsWith(t, map[string]string{"0002_t.up.sql": `CREATE TABLE t_should_not_exist (x int)`})
+	pending := migrationsWith(t, map[string]string{"9001_t.up.sql": `CREATE TABLE t_should_not_exist (x int)`})
 	if _, err := db.Migrate(ctx, pending, testMigrateRequest(t, db)); !errors.Is(err, platform.ErrSchemaMismatch) {
 		t.Fatalf("unknown version: %v", err)
 	}
 	assertUnchanged(t, db, "unknown version", before, true)
 	mustExec(t, db, `DELETE FROM schema_migrations WHERE version = '0099_unknown'`)
-	mustExec(t, db, `INSERT INTO schema_migrations(version) VALUES ('0003_t')`)
-	gap := migrationsWith(t, map[string]string{"0002_t.up.sql": `CREATE TABLE t_should_not_exist (x int)`, "0003_t.up.sql": `SELECT 1`})
+	mustExec(t, db, `INSERT INTO schema_migrations(version) VALUES ('9002_t')`)
+	gap := migrationsWith(t, map[string]string{"9001_t.up.sql": `CREATE TABLE t_should_not_exist (x int)`, "9002_t.up.sql": `SELECT 1`})
 	before = catalogSnapshot(t, db)
 	if _, err := db.Migrate(ctx, gap, testMigrateRequest(t, db)); !errors.Is(err, platform.ErrSchemaMismatch) {
 		t.Fatalf("gap: %v", err)
@@ -154,7 +155,7 @@ func TestMigrateGateDataChangedAfterPreflight(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustExec(t, db, `DELETE FROM platform_settings`) // MANAGED and EMPTY
-	pending := migrationsWith(t, map[string]string{"0002_t.up.sql": `CREATE TABLE t_should_not_exist (x int)`})
+	pending := migrationsWith(t, map[string]string{"9001_t.up.sql": `CREATE TABLE t_should_not_exist (x int)`})
 	preflight := mustStatus(t, db, pending)
 	if preflight.State != platform.StateManagedPending || preflight.Data != platform.DataEmpty {
 		t.Fatalf("preflight: %+v", preflight)
@@ -182,7 +183,7 @@ func TestMigrateGateDataChangedAfterPreflight(t *testing.T) {
 
 	// A fresh preflight with confirmation applies the pending migration.
 	req.Preflight = mustStatus(t, db, pending)
-	if applied, err := db.Migrate(ctx, pending, req); err != nil || len(applied) != 1 || applied[0] != "0002_t" {
+	if applied, err := db.Migrate(ctx, pending, req); err != nil || len(applied) != 1 || applied[0] != "9001_t" {
 		t.Fatalf("fresh preflight: %v %v", applied, err)
 	}
 }

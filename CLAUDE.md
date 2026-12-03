@@ -80,7 +80,7 @@ Product decisions D1–D12, O1–O15, R1–R6 and Q1–Q6 (2026-11-16) are recor
   Target state; not implemented yet (TT-007). Until then, learning activity belongs to the Parent account.
 - Learning is directed and guided by the parent. Screens address the parent and help them teach; the child does not operate the app.
 - The only AI feature is **Object Detection** (ADR 0008). Gesture recognition is deprecated and phased out gradually: existing gesture code stays labelled as simulation until it is removed, and no new gesture work is started. No other AI feature is added.
-- AI stays honest. Today all recognition is simulated: no models, datasets, AI APIs or keys. It sits behind `simulation` interfaces and returns `mode: "SIMULATED"`. The UI must show "Simulasi AI · Mode Demo" and the disclaimer "Hasil ini adalah simulasi, bukan prediksi AI sungguhan." CameraX binds Preview only. TT-014 is a future task, not an authorization. Real on-device Object Detection starts only after the human explicitly approves the TT-014 scope. Until then:
+- AI stays honest. Today all recognition is simulated: no models, datasets, AI APIs or keys. It sits behind `simulation` interfaces and returns `mode: "SIMULATED"`. The UI must show "Simulasi AI · Mode Demo" and the disclaimer "Hasil ini adalah simulasi, bukan prediksi AI sungguhan." In the English UI (TT-030) the same rule uses "AI Simulation · Demo Mode" and "This result is a simulation, not a real AI prediction." CameraX binds Preview only. TT-014 is a future task, not an authorization. Real on-device Object Detection starts only after the human explicitly approves the TT-014 scope. Until then:
   - no model is selected or created;
   - no dataset is collected or downloaded;
   - nothing is trained or fine-tuned;

@@ -1,21 +1,13 @@
 package id.temantumbuh.app.ui.home
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
@@ -23,118 +15,184 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.temantumbuh.app.AppContainer
-import id.temantumbuh.app.R
 import id.temantumbuh.app.data.api.AppError
+import id.temantumbuh.app.data.demo.ChildProfileView
+import id.temantumbuh.app.data.demo.DateSort
+import id.temantumbuh.app.data.demo.DemoFilters
+import id.temantumbuh.app.data.demo.LearningHistoryEntry
+import id.temantumbuh.app.data.demo.MergedBooking
+import id.temantumbuh.app.data.demo.MergedSubscription
+import id.temantumbuh.app.data.demo.ProgressStatus
 import id.temantumbuh.app.domain.JAKARTA
 import id.temantumbuh.app.domain.formatDate
-import id.temantumbuh.app.domain.formatDateTime
-import id.temantumbuh.app.domain.model.*
+import id.temantumbuh.app.domain.formatTime
+import id.temantumbuh.app.domain.learning.nextItemKey
+import id.temantumbuh.app.domain.model.LearningContent
 import id.temantumbuh.app.domain.navigation.Routes
+import id.temantumbuh.app.domain.parseInstant
 import id.temantumbuh.app.ui.common.adaptiveColumns
+import id.temantumbuh.app.ui.consultation.dateBlock
 import id.temantumbuh.app.ui.components.*
-import id.temantumbuh.app.ui.learning.parentHint
-import id.temantumbuh.app.ui.marketplace.MaterialCard
+import id.temantumbuh.app.ui.learning.LEARNING_CODES
+import id.temantumbuh.app.ui.learning.activityCount
+import id.temantumbuh.app.ui.learning.childLabel
 import id.temantumbuh.app.ui.theme.*
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import id.temantumbuh.app.R
+import id.temantumbuh.app.ui.common.UiText
+import id.temantumbuh.app.ui.common.asString
 
-/** Number of independent requests on Home (me, featured, subscription, bookings, sessions, unread). */
+/** Number of independent server requests on Home (me, catalogue, subscription, bookings, history, unread). */
 const val HOME_SECTIONS = 6
 
 data class HomeState(
     val loading: Boolean = true,
     val offline: Boolean = false,
     val userName: String? = null,
-    val featured: List<Material> = emptyList(),
-    val subscription: Subscription? = null,
-    val upcoming: List<Booking> = emptyList(),
-    /** Newest first (api.md). The first learning-category session is the hero; the next ones are listed. */
-    val sessions: List<LearningSession> = emptyList(),
+    /** Server subscription, or a running simulated monthly period in demo mode. */
+    val subscription: MergedSubscription? = null,
+    /** Upcoming bookings (server + simulated), soonest first. */
+    val upcoming: List<MergedBooking> = emptyList(),
+    /** Learning history (server sessions + local progress), newest first. */
+    val history: List<LearningHistoryEntry> = emptyList(),
     val unread: Int = 0,
     val failedSections: Int = 0,
     /** The subscription request failed: do not claim "Belum berlangganan". */
     val subscriptionFailed: Boolean = false,
     /** The sessions request failed: do not claim this is the first session. */
     val sessionsFailed: Boolean = false,
+    val bookingsFailed: Boolean = false,
+    /** Materi Saya count (server + simulated); null when unknown. */
+    val libraryCount: Int? = null,
+    /** Published materials in the shop; null when unknown. */
+    val catalogTotal: Int? = null,
+    val contents: Map<String, List<LearningContent>> = emptyMap(),
+    /** Demo mode: local progress of the selected child per category and content key. */
+    val statuses: Map<String, Map<String, ProgressStatus>> = emptyMap(),
+    val children: List<ChildProfileView> = emptyList(),
+    val selectedChildId: String? = null,
+    val demoMode: Boolean = false,
+    /** Loading the child profiles failed: show a retry instead of inviting to add one (TT-031 review L7). */
+    val childrenFailed: Boolean = false,
+    /** A refused child selection (e.g. a profile deleted meanwhile), shown until dismissed. */
+    val childError: UiText? = null,
 ) {
     /** Every request failed: show the full error view instead of an empty dashboard. */
     val allFailed: Boolean get() = failedSections >= HOME_SECTIONS
+    val selectedChild: ChildProfileView? get() = children.firstOrNull { it.profile.id == selectedChildId }
 }
+
+/** Booking statuses that still belong on "Jadwal konsultasi" (pure). */
+private val INACTIVE_BOOKING = setOf("CANCELLED", "REJECTED", "EXPIRED", "COMPLETED", "NO_SHOW")
 
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
     // The stored account name is known before the first request, so the greeting does not flicker.
-    private val _state = MutableStateFlow(HomeState(userName = c.authRepository.currentUser.value?.name))
+    private val _state = MutableStateFlow(HomeState(userName = c.authRepository.currentUser.value?.name, demoMode = c.demo.enabled))
     val state: StateFlow<HomeState> = _state
 
     init { load() }
 
-    fun load() {
-        _state.value = _state.value.copy(loading = true)
+    fun load(showLoading: Boolean = true) {
+        if (showLoading) _state.value = _state.value.copy(loading = true)
         viewModelScope.launch {
             val me = async { c.authRepository.refreshMe() }
-            val featured = async { c.catalogRepository.materials(null, null, null, 1, featured = true) }
-            val sub = async { c.commerceRepository.currentSubscription() }
-            val bookings = async { c.consultationRepository.myBookings("upcoming") }
-            val sessions = async { c.learningRepository.sessions() }
+            val catalog = async { c.catalogRepository.materials(null, null, null, 1) }
+            val sub = async { c.demo.commerce.currentSubscription() }
+            val bookings = async { c.demo.bookings.bookings("upcoming") }
+            val history = async { c.demo.learning.history() }
             val unread = async { c.notificationRepository.unreadCount() }
-            val results = listOf(me.await(), featured.await(), sub.await(), bookings.await(), sessions.await(), unread.await())
+            val library = async { c.demo.library.items() }
+            val contents = LEARNING_CODES.map { code -> async { code to c.learningRepository.contents(code).getOrNull()?.data } }
+
+            val childrenResult = c.demo.children.load()
+            val children = childrenResult.getOrDefault(emptyList())
+            val selectedId = c.demo.children.selectedId()
+            val marks = c.demo.learning.progress(selectedId)
+            val b = bookings.await()
+            val h = history.await()
+            val lib = library.await()
+            val errors = listOf(
+                me.await().exceptionOrNull(), catalog.await().exceptionOrNull(), sub.await().exceptionOrNull(),
+                b.serverError, h.serverError, unread.await().exceptionOrNull(),
+            )
             _state.value = HomeState(
                 loading = false,
-                offline = results.any { it.exceptionOrNull() is AppError.Offline },
+                offline = (errors + lib.serverError).any { it is AppError.Offline },
                 userName = me.await().getOrNull()?.name ?: c.authRepository.currentUser.value?.name,
-                featured = featured.await().getOrNull()?.items.orEmpty(),
                 subscription = sub.await().getOrNull(),
-                upcoming = bookings.await().getOrNull().orEmpty().take(2),
-                // Hero + up to three earlier sessions (see heroSession / previousSessions).
-                sessions = sessions.await().getOrNull().orEmpty().take(6),
+                upcoming = DemoFilters.sortByDate(
+                    b.items.filter { it.booking.status !in INACTIVE_BOOKING }, DateSort.OLDEST_FIRST,
+                ) { parseInstant(it.booking.startAt) }.take(2),
+                history = DemoFilters.sortByDate(h.items, DateSort.NEWEST_FIRST) { parseInstant(it.at) },
                 unread = unread.await().getOrDefault(0),
-                failedSections = results.count { it.isFailure },
+                failedSections = errors.count { it != null },
                 subscriptionFailed = sub.await().isFailure,
-                sessionsFailed = sessions.await().isFailure,
+                sessionsFailed = h.serverError != null,
+                bookingsFailed = b.serverError != null,
+                libraryCount = if (lib.serverOk || lib.items.isNotEmpty()) lib.items.size else null,
+                catalogTotal = catalog.await().getOrNull()?.total,
+                contents = contents.awaitAll().mapNotNull { (k, v) -> v?.let { k to it } }.toMap(),
+                statuses = marks.groupBy { it.categoryCode }.mapValues { (_, l) -> l.associate { it.contentKey to it.status } },
+                children = children,
+                selectedChildId = selectedId,
+                demoMode = c.demo.enabled,
+                childrenFailed = childrenResult.isFailure,
+                childError = _state.value.childError,
             )
         }
     }
+
 }
 
 /** Headline of the "continue learning" area; never claims a first session when the history did not load (pure). */
-fun continueLearningTitle(hasLastSession: Boolean, sessionsFailed: Boolean): String = when {
-    hasLastSession -> "Lanjutkan belajar"
-    sessionsFailed -> "Ayo belajar bersama si kecil"
-    else -> "Ayo mulai belajar pertama bersama si kecil"
-}
+fun continueLearningTitle(hasLastSession: Boolean, sessionsFailed: Boolean): UiText = UiText.res(
+    when {
+        hasLastSession -> R.string.continue_learning
+        sessionsFailed -> R.string.lets_learn
+        else -> R.string.lets_learn_first
+    },
+)
 
 /** Supporting line of the Langganan row when there is no active subscription to show (pure). */
-fun homeSubscriptionText(failed: Boolean): String =
-    if (failed) "Status langganan belum bisa dimuat. Ketuk untuk membukanya."
-    else "Belum berlangganan. Kegiatan belajar di aplikasi tetap gratis."
+fun homeSubscriptionText(failed: Boolean): UiText = UiText.res(if (failed) R.string.home_sub_failed else R.string.home_sub_none)
 
 /** First name for the greeting, or the friendly fallback (pure, unit-tested). */
-fun greetingName(name: String?): String = name?.trim()?.split(' ')?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "Ayah/Bunda"
+fun greetingName(name: String?): UiText =
+    name?.trim()?.split(' ')?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { UiText.raw(it) } ?: UiText.res(R.string.parent_fallback)
 
-/** Container colours for learning tiles (yellow, green, terracotta, blue), all AA with onSurface text. Used by the Learning hub. */
+/** Container colours for learning tiles (yellow, green, terracotta, blue), all AA with onSurface text. */
 @Composable
 fun learningTileColor(index: Int): Color = listOf(
     MaterialTheme.colorScheme.tertiaryContainer,
@@ -143,6 +201,20 @@ fun learningTileColor(index: Int): Color = listOf(
     TtTheme.colors.infoContainer,
 )[Math.floorMod(index, 4)]
 
+private val HOME_CODES = HOME_CATEGORIES.map { it.code }.toSet()
+
+/** Newest history entry of one of the four learning categories (history is newest first) (pure). */
+fun homeHero(history: List<LearningHistoryEntry>): LearningHistoryEntry? =
+    history.firstOrNull { it.categoryCodes.firstOrNull() in HOME_CODES }
+
+/** Small mark text of a category tile ("5", "Aa", "Kt"); Benda uses the cartoon instead. */
+fun categoryMarkText(code: String): String = when (code) {
+    "NUMBER" -> "5"
+    "LETTER" -> "Aa"
+    "VOCABULARY" -> "Kt"
+    else -> ""
+}
+
 @Composable
 fun HomeScreen(container: AppContainer, navigate: (String) -> Unit) {
     val vm = viewModel { HomeViewModel(container) }
@@ -150,15 +222,18 @@ fun HomeScreen(container: AppContainer, navigate: (String) -> Unit) {
     // "Now" for the greeting and relative times; refreshed on every (re)load.
     val now = remember(s.loading) { ZonedDateTime.now(JAKARTA) }
     val listState = rememberLazyListState()
+    var resumed by remember { mutableStateOf(false) }
+    // Returning from learning or a simulated purchase: refresh quietly (no skeleton).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (resumed) vm.load(showLoading = false); resumed = true }
 
     Column(Modifier.fillMaxSize()) {
         HomeHeader(s.userName, s.unread, now, scrolled = !s.loading && listState.canScrollBackward) { navigate(Routes.NOTIFICATIONS) }
         when {
             s.loading -> HomeSkeleton()
-            s.allFailed -> ErrorView("Beranda belum bisa dimuat.", s.offline, vm::load)
+            s.allFailed -> ErrorView(stringResource(R.string.home_load_failed), s.offline, { vm.load() })
             else -> {
                 if (s.offline) OfflineBanner()
-                HomeContent(s, vm, now, listState, navigate)
+                HomeContent(s, now, listState, navigate, onRetry = { vm.load() })
             }
         }
     }
@@ -168,10 +243,11 @@ fun HomeScreen(container: AppContainer, navigate: (String) -> Unit) {
 // Header
 // ---------------------------------------------------------------------------------------------
 
+private val ID = Locale("id", "ID")
+
 /**
  * Personal header: today's date, a time-of-day greeting with the parent's first name, and the
- * notification bell. It stays in place (the bell is always reachable) and gets a hairline once the
- * content scrolls under it. It is the screen's heading ("Beranda" is already the selected nav tab).
+ * notification bell. It stays in place and gets a hairline once the content scrolls under it.
  */
 @Composable
 private fun HomeHeader(name: String?, unread: Int, now: ZonedDateTime, scrolled: Boolean, onBell: () -> Unit) {
@@ -183,16 +259,16 @@ private fun HomeHeader(name: String?, unread: Int, now: ZonedDateTime, scrolled:
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
             .drawBehind { if (scrolled) drawLine(divider, Offset(0f, size.height), Offset(size.width, size.height), 1f) }
-            .padding(start = TtSpacing.screen, end = TtSpacing.screen, top = TtSpacing.s3, bottom = TtSpacing.s3),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = TtSpacing.learningScreen, end = TtSpacing.learningScreen, top = TtSpacing.s4, bottom = TtSpacing.s3),
+        verticalAlignment = Alignment.Top,
     ) {
-        Column(Modifier.weight(1f).padding(end = TtSpacing.s2)) {
+        Column(Modifier.weight(1f).padding(end = TtSpacing.s3)) {
             if (showDate) {
-                Text(homeDateLine(now.toLocalDate()), style = MaterialTheme.typography.labelLarge, color = TtTheme.colors.mutedText)
+                Text("${homeDateLine(now.toLocalDate())} ${now.year}", style = MaterialTheme.typography.labelLarge, color = TtTheme.colors.mutedText)
             }
             Text(
-                "${timeGreeting(now.hour)}, ${greetingName(name)}",
-                style = if (showDate) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                stringResource(R.string.greeting_line, timeGreeting(now.hour).asString(), greetingName(name).asString()),
+                style = if (showDate) TtTypeA.screenTitle else MaterialTheme.typography.titleLarge,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
@@ -208,11 +284,14 @@ private fun HomeHeader(name: String?, unread: Int, now: ZonedDateTime, scrolled:
 @Composable
 fun NotificationBell(unread: Int, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.sizeIn(minWidth = TtSize.minTouch, minHeight = TtSize.minTouch)) {
-        BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString(), textAlign = TextAlign.Center) } }) {
-            Icon(
-                Icons.Filled.Notifications,
-                contentDescription = if (unread > 0) "Notifikasi, $unread belum dibaca" else "Notifikasi",
-            )
+        BadgedBox(
+            badge = {
+                if (unread > 0) Badge(containerColor = TtTheme.colors.accent, contentColor = TtTheme.colors.onAccent) {
+                    Text(if (unread > 99) "99+" else unread.toString(), textAlign = TextAlign.Center)
+                }
+            },
+        ) {
+            Icon(Icons.Filled.Notifications, contentDescription = if (unread > 0) pluralStringResource(R.plurals.notifications_unread, unread, unread) else stringResource(R.string.notifications))
         }
     }
 }
@@ -222,107 +301,48 @@ fun NotificationBell(unread: Int, onClick: () -> Unit) {
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-private fun HomeContent(s: HomeState, vm: HomeViewModel, now: ZonedDateTime, listState: LazyListState, navigate: (String) -> Unit) {
-    val hero = heroSession(s.sessions)
-    val earlier = previousSessions(s.sessions, hero)
+private fun HomeContent(
+    s: HomeState,
+    now: ZonedDateTime,
+    listState: LazyListState,
+    navigate: (String) -> Unit,
+    onRetry: () -> Unit,
+) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             state = listState,
             // Max readable width on tablets / landscape; full width on phones.
             modifier = Modifier.widthIn(max = TtSize.contentMaxWidth).fillMaxSize(),
-            contentPadding = PaddingValues(start = TtSpacing.screen, end = TtSpacing.screen, top = TtSpacing.s1, bottom = TtSpacing.s8),
-            verticalArrangement = Arrangement.spacedBy(TtSpacing.s6),
+            contentPadding = PaddingValues(start = TtSpacing.learningScreen, end = TtSpacing.learningScreen, top = TtSpacing.s1, bottom = TtSpacing.s8),
+            verticalArrangement = Arrangement.spacedBy(TtSpacing.s4),
         ) {
             if (s.failedSections > 0) {
-                item(key = "partial") { TtBanner("Sebagian informasi belum termuat.", BadgeTone.WARNING, actionLabel = "Coba Lagi", onAction = vm::load, live = true) }
+                item(key = "partial") { TtBanner(stringResource(R.string.home_partial), BadgeTone.WARNING, actionLabel = stringResource(R.string.action_retry), onAction = onRetry, live = true) }
             }
-            item(key = "hero") {
-                ContinueLearning(hero, s.sessionsFailed, showHistoryLink = hero != null && earlier.isEmpty(), now = now, navigate = navigate)
-            }
+            // TT-034: no child-profile row on Beranda; the profile used for learning is chosen on Akun (profile tiles).
+            item(key = "hero") { ContinueLearning(s, now, navigate) }
             item(key = "categories") {
-                Column {
-                    SectionHeader("Kegiatan belajar", subtitle = "Pilih satu, lalu temani si kecil mengikutinya.")
-                    CategoryGrid(navigate)
+                // TT-034: the "Simulasi AI · Mode Demo" badge is not shown on Beranda; the Tebak Benda screen keeps
+                // the label and the disclaimer (CLAUDE.md).
+                Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                    TtSectionLabel(stringResource(R.string.learning_activities), Modifier.padding(top = TtSpacing.s2))
+                    CategoryGrid(s, navigate)
                 }
             }
-            if (s.upcoming.isNotEmpty()) {
-                item(key = "bookings") {
-                    Column {
-                        SectionHeader("Konsultasi mendatang", action = "Semua") { navigate(Routes.BOOKINGS) }
-                        RowGroup {
-                            s.upcoming.forEachIndexed { i, b ->
-                                if (i > 0) TtListDivider()
-                                BookingRow(b) { navigate(Routes.booking(b.id)) }
-                            }
-                        }
-                    }
-                }
-            }
-            if (earlier.isNotEmpty()) {
-                item(key = "sessions") {
-                    Column {
-                        SectionHeader("Sesi sebelumnya", action = "Semua") { navigate(Routes.HISTORY) }
-                        RowGroup {
-                            earlier.forEachIndexed { i, ses ->
-                                if (i > 0) TtListDivider()
-                                SessionRow(ses, now) { navigate(Routes.summary(ses.id)) }
-                            }
-                        }
-                    }
+            item(key = "bookings") {
+                Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                    TtSectionLabel(stringResource(R.string.consultation_schedule), Modifier.padding(top = TtSpacing.s2))
+                    BookingsGroup(s, navigate)
                 }
             }
             item(key = "materials") {
-                Column {
-                    SectionHeader("Materi dan langganan")
-                    MaterialsGroup(s.subscription, s.subscriptionFailed, navigate)
-                }
-            }
-            if (s.featured.isNotEmpty()) {
-                item(key = "featured") {
-                    Column {
-                        SectionHeader("Rekomendasi dari guru", action = "Lihat semua") { navigate(Routes.MARKETPLACE) }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(TtSpacing.cardGap)) {
-                            items(s.featured, key = { it.id }) { m ->
-                                // Adaptive width: a share of the row, capped, so the next card peeks in at every width.
-                                MaterialCard(
-                                    m,
-                                    Modifier.fillParentMaxWidth(TtSize.featuredCardFraction).widthIn(max = TtSize.featuredCardMaxWidth),
-                                ) { navigate(Routes.material(m.id)) }
-                            }
-                        }
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                    TtSectionLabel(stringResource(R.string.materials_and_subscription), Modifier.padding(top = TtSpacing.s2))
+                    MaterialsGroup(s, navigate)
                 }
             }
         }
     }
-}
-
-/** Section title, optional one-line subtitle, optional trailing text link (wraps below at large font scales). */
-@Composable
-private fun SectionHeader(title: String, subtitle: String? = null, action: String? = null, onAction: (() -> Unit)? = null) {
-    Column(Modifier.padding(bottom = TtSpacing.s2)) {
-        TtTitleRow {
-            Text(
-                title, style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.align(Alignment.CenterVertically).padding(end = TtSpacing.s2).semantics { heading() },
-            )
-            if (action != null && onAction != null) {
-                TtTextButton(action, onClick = onAction, modifier = Modifier.align(Alignment.CenterVertically))
-            }
-        }
-        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText)
-    }
-}
-
-/** One surface with hairline border holding compact rows (no stacked cards). */
-@Composable
-private fun RowGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(TtBorderWidth.hairline, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) { Column(content = content) }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -330,106 +350,101 @@ private fun RowGroup(content: @Composable ColumnScope.() -> Unit) {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The newest learning session with its real numbers (time, completed / attempted activities,
- * duration) and one strong action. Without any session it is the first-session invitation; when the
- * history failed to load it never claims a first session.
+ * Compact "Lanjutkan belajar" card (TT-034): the category art, the category name, one small progress line with real
+ * numbers ("0/2 tuntas") and a play mark; the whole card is one touch target. Without any history it invites to the
+ * first activity; when the history failed to load it never claims a first session.
  */
 @Composable
-private fun ContinueLearning(hero: LearningSession?, sessionsFailed: Boolean, showHistoryLink: Boolean, now: ZonedDateTime, navigate: (String) -> Unit) {
-    val decor = MaterialTheme.colorScheme.secondaryContainer
+private fun ContinueLearning(s: HomeState, now: ZonedDateTime, navigate: (String) -> Unit) {
+    val hero = homeHero(s.history)
+    if (hero == null) {
+        SlimLearningCard(
+            kicker = stringResource(if (s.sessionsFailed) R.string.learn_title else R.string.start_learning_label),
+            title = if (s.sessionsFailed) continueLearningTitle(hasLastSession = false, sessionsFailed = true).asString() else stringResource(R.string.start_from_numbers),
+            line = stringResource(if (s.sessionsFailed) R.string.home_history_failed_short else R.string.home_free_note),
+            progress = null,
+            actionLabel = stringResource(R.string.view_learning_activities),
+            onClick = { navigate(Routes.LEARN) },
+            art = { SproutArt(Modifier.fillMaxSize()) },
+        )
+        return
+    }
+    val code = hero.categoryCodes.first()
+    val label = homeCategoryLabel(code).asString()
+    val contents = s.contents[code].orEmpty()
+    val keys = contents.map { it.key.ifBlank { it.id } }
+    val statuses = s.statuses[code].orEmpty()
+    val itemName = hero.contentKey?.let { k -> contents.firstOrNull { (it.key.ifBlank { it.id }) == k }?.let { it.wordId ?: it.display } }
+    // Real numbers only: local progress of the category, or completed / attempted of the server session.
+    val progress = if (hero.isSimulated && contents.isNotEmpty()) {
+        val done = keys.count { statuses[it] == ProgressStatus.DONE }
+        done.toFloat() / contents.size to homeProgressText(done, contents.size).asString()
+    } else if (!hero.isSimulated && hero.activitiesAttempted > 0) {
+        val p = SessionProgress(hero.activitiesCompleted.coerceIn(0, hero.activitiesAttempted), hero.activitiesAttempted)
+        p.fraction to homeProgressText(p.completed, p.attempted).asString()
+    } else null
+    SlimLearningCard(
+        kicker = continueLearningTitle(hasLastSession = true, sessionsFailed = false).asString(),
+        title = listOfNotNull(label, itemName).joinToString(" · "),
+        line = relativeSessionTime(hero.at, now)?.asString(),
+        progress = progress,
+        actionLabel = stringResource(R.string.continue_category, label),
+        onClick = { navigate(Routes.learning(code, if (hero.isSimulated) nextItemKey(keys, statuses) else null)) },
+        simulated = hero.isSimulated,
+        art = { CategoryArt(code, Modifier.fillMaxSize()) },
+    )
+}
+
+/** One slim card: art, a small kicker, the title, a progress line (or a note) and a play mark. */
+@Composable
+private fun SlimLearningCard(
+    kicker: String,
+    title: String,
+    line: String?,
+    progress: Pair<Float, String>?,
+    actionLabel: String,
+    onClick: () -> Unit,
+    art: @Composable () -> Unit,
+    simulated: Boolean = false,
+) {
+    val cs = MaterialTheme.colorScheme
+    val open = onClick
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(TtBorderWidth.hairline, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = cs.surface,
+        border = BorderStroke(TtBorderWidth.hairline, cs.outlineVariant),
+        // TalkBack: "double-tap to <Lanjutkan Angka>" instead of a generic "activate".
+        modifier = Modifier.fillMaxWidth().semantics { onClick(label = actionLabel) { open(); true } },
     ) {
-        BoxWithConstraints(
-            Modifier
-                // Warm Nature detail: a sage "sun" in the top-left corner, behind the illustration (decorative).
-                // Its radius stays inside padding + art, so it never sits under text in either layout
-                // (review M1: primary text on sage is below AA).
-                .drawBehind { drawCircle(decor, HomeArtSize.heroArtHeight.toPx(), Offset.Zero) }
-                .padding(TtSpacing.s4),
+        Row(
+            Modifier.heightIn(min = TtSize.listItemLarge).padding(TtSpacing.s3),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Art beside the text while the text column keeps >= 128dp (scaled by font size); otherwise stacked.
-            // 128 keeps a 320dp phone at font scale 1 side by side (device check 2026-11-25).
-            val textWidth = maxWidth - HomeArtSize.heroArtWidth - TtSpacing.s4
-            val stacked = textWidth.value < 128f * LocalDensity.current.fontScale.coerceAtLeast(1f)
-            Column {
-                if (hero != null) HeroSession(hero, stacked, now, navigate) else HeroFirstTime(sessionsFailed, stacked, navigate)
-                if (showHistoryLink) {
-                    TtTextButton("Lihat riwayat belajar", onClick = { navigate(Routes.HISTORY) }, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Box(Modifier.size(HomeArtSize.slimArtWidth, HomeArtSize.slimArtHeight)) { art() }
+            Spacer(Modifier.width(TtSpacing.s3))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                Text(kicker, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = cs.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = TtTypeA.tileTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (simulated) { Spacer(Modifier.width(TtSpacing.s2)); TtSimulatedTag() }
                 }
+                if (progress != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TtProgressBar(progress.first, Modifier.weight(1f), height = TtSpacing.s1)
+                        Spacer(Modifier.width(TtSpacing.s2))
+                        Text(progress.second, style = MaterialTheme.typography.labelMedium, color = TtTheme.colors.mutedText)
+                    }
+                } else if (line != null) {
+                    Text(line, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.width(TtSpacing.s3))
+            Box(Modifier.size(HomeArtSize.playMark).background(cs.primary, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = cs.onPrimary)
             }
         }
     }
-}
-
-@Composable
-private fun HeroLayout(stacked: Boolean, art: @Composable (Modifier) -> Unit, text: @Composable ColumnScope.() -> Unit) {
-    if (stacked) {
-        Column {
-            art(Modifier.width(HomeArtSize.heroArtWidth).height(HomeArtSize.heroArtHeight))
-            Spacer(Modifier.height(TtSpacing.s3))
-            Column(content = text)
-        }
-    } else {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            art(Modifier.width(HomeArtSize.heroArtWidth).height(HomeArtSize.heroArtHeight))
-            Spacer(Modifier.width(TtSpacing.s4))
-            Column(Modifier.weight(1f), content = text)
-        }
-    }
-}
-
-@Composable
-private fun HeroSession(hero: LearningSession, stacked: Boolean, now: ZonedDateTime, navigate: (String) -> Unit) {
-    val code = hero.categoryCodes.first()
-    val label = homeCategoryLabel(code)
-    val progress = sessionProgress(hero)
-    HeroLayout(stacked, art = { CategoryArt(code, it) }) {
-        Text(continueLearningTitle(hasLastSession = true, sessionsFailed = false), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Text(label, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-        val meta = listOfNotNull(relativeSessionTime(hero.startedAt, now)?.let { "Terakhir $it" }, shortDuration(hero.durationSeconds)).joinToString(" · ")
-        if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
-    }
-    if (progress != null) {
-        Spacer(Modifier.height(TtSpacing.s4))
-        Text(progress.text, style = MaterialTheme.typography.labelLarge)
-        Spacer(Modifier.height(TtSpacing.s1))
-        LinearProgressIndicator(
-            progress = { progress.fraction },
-            modifier = Modifier.fillMaxWidth().height(TtSpacing.s2).clip(TtPillShape),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.outlineVariant, // visible at 0 progress (review L4)
-            drawStopIndicator = {},
-        )
-    }
-    Spacer(Modifier.height(TtSpacing.s3))
-    Text(parentHint(code), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Spacer(Modifier.height(TtSpacing.s4))
-    TtPrimaryButton("Lanjutkan $label", onClick = { navigate(Routes.learning(code)) }, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.PlayArrow)
-}
-
-@Composable
-private fun HeroFirstTime(sessionsFailed: Boolean, stacked: Boolean, navigate: (String) -> Unit) {
-    HeroLayout(stacked, art = { SproutArt(it) }) {
-        Text(
-            continueLearningTitle(hasLastSession = false, sessionsFailed = sessionsFailed),
-            style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() },
-        )
-        Spacer(Modifier.height(TtSpacing.s1))
-        Text(
-            if (sessionsFailed) "Riwayat belajar belum termuat. Ayah/Bunda tetap bisa memilih kegiatan di bawah."
-            else "Mulai dari Angka: putar suaranya, lalu ajak si kecil menghitung bersama.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    Spacer(Modifier.height(TtSpacing.s4))
-    TtPrimaryButton(
-        if (sessionsFailed) "Mulai Belajar" else "Mulai dari Angka",
-        onClick = { navigate(Routes.learning("NUMBER")) }, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.PlayArrow,
-    )
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -447,14 +462,18 @@ fun homeCategoryColumns(availableWidthDp: Float, gapDp: Float, fontScale: Float)
 }
 
 @Composable
-private fun CategoryGrid(navigate: (String) -> Unit) {
+private fun CategoryGrid(s: HomeState, navigate: (String) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = homeCategoryColumns(maxWidth.value, TtSpacing.cardGap.value, LocalDensity.current.fontScale)
         Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.cardGap)) {
             HOME_CATEGORIES.chunked(columns).forEach { row ->
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(TtSpacing.cardGap)) {
                     row.forEach { cat ->
-                        CategoryTile(cat, wide = columns == 1, Modifier.weight(1f).fillMaxHeight()) { navigate(Routes.learning(cat.code)) }
+                        val contents = s.contents[cat.code]
+                        val keys = contents.orEmpty().map { it.key.ifBlank { it.id } }
+                        CategoryTile(cat, contents?.size, Modifier.weight(1f).fillMaxHeight()) {
+                            navigate(Routes.learning(cat.code, nextItemKey(keys, s.statuses[cat.code].orEmpty()).takeIf { s.demoMode }))
+                        }
                     }
                 }
             }
@@ -462,156 +481,177 @@ private fun CategoryGrid(navigate: (String) -> Unit) {
     }
 }
 
-/** Learning-category tile: drawn illustration, name, one-line hint and a small "go" mark. One touch target. */
+/**
+ * Category tile (TT-034): the drawn category illustration large on a soft tint of the category colour, the name, the
+ * item count and a subtle chevron. One touch target; TalkBack reads "name, count".
+ */
 @Composable
-private fun CategoryTile(cat: HomeCategory, wide: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun CategoryTile(cat: HomeCategory, count: Int?, modifier: Modifier, onClick: () -> Unit) {
     val palette = categoryPalette(cat.code)
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val reduced = rememberReducedMotion()
-    val scale by animateFloatAsState(if (pressed && !reduced) 0.97f else 1f, tween(TtMotion.fast), label = "tilePress")
+    val label = stringResource(cat.label)
+    val sub = count?.let { activityCount(it).asString() } ?: stringResource(cat.hint)
+    val a11y = stringResource(R.string.comma_join, label, sub)
     Surface(
         onClick = onClick,
-        interactionSource = interaction,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(TtBorderWidth.hairline, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+        shape = MaterialTheme.shapes.large,
+        color = palette.container.copy(alpha = HomeArtSize.TILE_TINT),
+        modifier = modifier.clearAndSetSemantics { contentDescription = a11y; role = Role.Button },
     ) {
-        if (wide) {
-            Row(Modifier.padding(TtSpacing.s2), verticalAlignment = Alignment.CenterVertically) {
-                CategoryArt(cat.code, Modifier.width(HomeArtSize.wideTileArtWidth).height(HomeArtSize.wideTileArtHeight))
-                Spacer(Modifier.width(TtSpacing.s3))
-                CategoryText(cat, Modifier.weight(1f))
-                GoMark(palette)
-                Spacer(Modifier.width(TtSpacing.s2))
+        Column(Modifier.padding(TtSpacing.s3)) {
+            CategoryArt(cat.code, Modifier.fillMaxWidth().height(HomeArtSize.tileArtHeight))
+            Spacer(Modifier.height(TtSpacing.s3))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(start = TtSpacing.s1)) {
+                    Text(label, style = TtTypeA.tileTitle, color = MaterialTheme.colorScheme.onSurface)
+                    Text(sub, style = MaterialTheme.typography.bodySmall, color = palette.onContainer)
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.onContainer)
             }
-        } else {
-            Column(Modifier.padding(TtSpacing.s2)) {
-                CategoryArt(cat.code, Modifier.fillMaxWidth().height(HomeArtSize.tileArtHeight))
-                Row(
-                    Modifier.padding(start = TtSpacing.s2, end = TtSpacing.s1, top = TtSpacing.s3, bottom = TtSpacing.s1),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CategoryText(cat, Modifier.weight(1f))
-                    GoMark(palette)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Jadwal konsultasi, materi dan langganan
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun BookingsGroup(s: HomeState, navigate: (String) -> Unit) {
+    if (s.upcoming.isEmpty()) {
+        val cs = MaterialTheme.colorScheme
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = cs.surface,
+            border = BorderStroke(TtBorderWidth.hairline, cs.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+                    Box(
+                        Modifier.size(TtSize.minTouch).background(cs.secondaryContainer, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            androidx.compose.ui.res.painterResource(R.drawable.ic_tt_schedule),
+                            contentDescription = null,
+                            tint = cs.primary,
+                        )
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1 / 2)) {
+                        Text(
+                            stringResource(if (s.bookingsFailed) R.string.home_bookings_failed else R.string.home_no_bookings),
+                            style = TtTypeA.rowTitle,
+                        )
+                        if (!s.bookingsFailed) {
+                            Text(
+                                stringResource(R.string.home_no_bookings_sub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TtTheme.colors.mutedText,
+                            )
+                        }
+                    }
+                }
+                if (s.bookingsFailed) {
+                    TtSecondaryButton(stringResource(R.string.view_my_bookings), onClick = { navigate(Routes.BOOKINGS) }, modifier = Modifier.fillMaxWidth())
+                } else {
+                    TtSecondaryButton(stringResource(R.string.find_teacher_consult), onClick = { navigate(Routes.CONSULT) }, modifier = Modifier.fillMaxWidth())
                 }
             }
         }
+        return
     }
-}
-
-@Composable
-private fun CategoryText(cat: HomeCategory, modifier: Modifier) {
-    Column(modifier.padding(end = TtSpacing.s2)) {
-        Text(cat.label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
-        Text(cat.hint, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
-    }
-}
-
-/** Small round arrow in the category colour: shows the tile opens something. Decorative (the tile is the button). */
-@Composable
-private fun GoMark(palette: CategoryPalette) {
-    Box(
-        Modifier.size(HomeArtSize.arrowDot).background(palette.container, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = palette.ink, modifier = Modifier.size(TtIconSize.sm))
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Rows: consultations, sessions, materials and subscription
-// ---------------------------------------------------------------------------------------------
-
-@Composable
-private fun CompactRow(
-    onClick: () -> Unit,
-    leading: @Composable () -> Unit,
-    title: String,
-    meta: String?,
-    status: String? = null,
-    clickLabel: String? = null,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = TtSize.listItemLarge)
-            .clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick)
-            .padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s3),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        leading()
-        Spacer(Modifier.width(TtSpacing.s3))
-        Column(Modifier.weight(1f).padding(end = TtSpacing.s2)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            if (meta != null) Text(meta, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
-        }
-        if (status != null) Box(Modifier.padding(end = TtSpacing.s1)) { StatusBadge(status) }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TtTheme.colors.mutedText)
-    }
-}
-
-@Composable
-private fun BookingRow(b: Booking, onClick: () -> Unit) {
-    CompactRow(
-        onClick = onClick,
-        leading = { IconMark(R.drawable.ic_tt_forum, TtTheme.colors.infoContainer, TtTheme.colors.info) },
-        title = b.service?.title ?: "Konsultasi",
-        meta = listOfNotNull(b.teacher?.name, formatDateTime(b.startAt)).joinToString(" · "),
-        status = b.status,
-    )
-}
-
-@Composable
-private fun SessionRow(ses: LearningSession, now: ZonedDateTime, onClick: () -> Unit) {
-    CompactRow(
-        onClick = onClick,
-        leading = { CategoryMark(ses.categoryCodes.firstOrNull(), Modifier.size(HomeArtSize.mark)) },
-        title = sessionTitle(ses),
-        meta = sessionMeta(ses, now),
-        clickLabel = "Lihat ringkasan sesi",
-    )
-}
-
-/** Round icon mark in a tinted circle (40dp), for rows without a category. */
-@Composable
-private fun IconMark(icon: Int, container: Color, tint: Color, size: Dp = HomeArtSize.mark) {
-    Box(Modifier.size(size).background(container, CircleShape), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(TtIconSize.md))
+    Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+        // The booking detail also handles simulated SIM-BK-* bookings in demo mode (S4).
+        s.upcoming.forEach { m -> HomeBookingCard(m) { navigate(Routes.booking(m.booking.id)) } }
+        TtTextButton(stringResource(R.string.view_all_bookings), onClick = { navigate(Routes.BOOKINGS) })
     }
 }
 
 /**
- * Materi Saya, Toko and the subscription status as one quiet group: the subscription reads as an
- * account status (plan and end date, or "Belum berlangganan" with a reassurance), never a banner.
+ * Schedule card (TT-034): a date block on the left (day, date, month), then the title on at most two lines (no word
+ * is split), the teacher and the time on one line ("Pak Bayu · 11:15–12:00 WIB") and the status pill below, so
+ * nothing is squeezed into a narrow column. Names come from the API as they are.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HomeBookingCard(m: MergedBooking, onClick: () -> Unit) {
+    val b = m.booking
+    val cs = MaterialTheme.colorScheme
+    val (dow, day, mon) = dateBlock(b.startAt)
+    val fullDate = formatDate(b.startAt)
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = cs.surface,
+        border = BorderStroke(TtBorderWidth.hairline, cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(TtSpacing.s3), verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                Modifier.widthIn(min = HomeArtSize.dateBlock)
+                    .background(cs.secondaryContainer, MaterialTheme.shapes.medium)
+                    .padding(horizontal = TtSpacing.s2, vertical = TtSpacing.s2)
+                    .clearAndSetSemantics { contentDescription = fullDate },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(dow, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = cs.primary)
+                Text(day, style = TtTypeA.dateNumber, color = cs.onSecondaryContainer)
+                Text(mon, style = MaterialTheme.typography.labelMedium, color = cs.onSecondaryContainer)
+            }
+            Spacer(Modifier.width(TtSpacing.s3))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                Text(
+                    b.service?.title ?: stringResource(R.string.order_type_consultation),
+                    style = TtTypeA.rowTitle.copy(lineBreak = LineBreak.Paragraph, hyphens = Hyphens.None),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    homeBookingMeta(b.teacher?.name, b.startAt, b.endAt).asString(),
+                    style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(TtSpacing.s1),
+                    verticalArrangement = Arrangement.spacedBy(TtSpacing.s1),
+                ) {
+                    StatusBadge(b.status)
+                    if (m.showSimulationLabel) TtSimulatedTag()
+                }
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TtTheme.colors.mutedText)
+        }
+    }
+}
+
+/**
+ * Materi Saya, Toko, the subscription status and the transactions as one quiet group: the subscription
+ * reads as an account status (plan and end date, or "Belum berlangganan" with a reassurance).
  */
 @Composable
-private fun MaterialsGroup(sub: Subscription?, subscriptionFailed: Boolean, navigate: (String) -> Unit) {
-    val c = TtTheme.colors
-    val cs = MaterialTheme.colorScheme
-    RowGroup {
-        CompactRow(
-            onClick = { navigate(Routes.LIBRARY) },
-            leading = { IconMark(R.drawable.ic_tt_library, cs.primaryContainer, cs.primary) },
-            title = "Materi Saya",
-            meta = "Materi dari guru yang sudah dimiliki",
+private fun MaterialsGroup(s: HomeState, navigate: (String) -> Unit) {
+    val muted = TtTheme.colors.mutedText
+    TtRowGroup {
+        TtCompactRow(
+            stringResource(R.string.library_title), onClick = { navigate(Routes.LIBRARY) },
+            trailing = { Text(s.libraryCount?.let { if (it == 0) stringResource(R.string.none_yet) else pluralStringResource(R.plurals.material_count, it, it) } ?: "-", style = MaterialTheme.typography.bodyMedium, color = muted) },
         )
         TtListDivider()
-        CompactRow(
-            onClick = { navigate(Routes.MARKETPLACE) },
-            leading = { IconMark(R.drawable.ic_tt_store, cs.tertiaryContainer, cs.tertiary) },
-            title = "Toko",
-            meta = "Temukan materi dari para guru",
+        TtCompactRow(
+            stringResource(R.string.teacher_store), onClick = { navigate(Routes.MARKETPLACE) },
+            trailing = { s.catalogTotal?.let { Text(pluralStringResource(R.plurals.material_count, it, it), style = MaterialTheme.typography.bodyMedium, color = muted) } },
         )
         TtListDivider()
-        CompactRow(
-            onClick = { navigate(Routes.SUBSCRIPTION) },
-            leading = { IconMark(R.drawable.ic_tt_star_outline, c.accentContainer, c.accent) },
-            title = "Langganan",
-            meta = if (sub != null) "${sub.plan.name} · s.d. ${formatDate(sub.endsAt)}" else homeSubscriptionText(subscriptionFailed),
-            status = sub?.status,
+        val sub = s.subscription
+        TtCompactRow(
+            stringResource(R.string.account_subscription), onClick = { navigate(Routes.SUBSCRIPTION) },
+            meta = if (sub != null) stringResource(R.string.subscription_until, sub.subscription.plan.name, formatDate(sub.subscription.endsAt)) else homeSubscriptionText(s.subscriptionFailed).asString(),
+            trailing = {
+                if (sub != null) {
+                    if (sub.isSimulated) TtSimulatedTag() else StatusBadge(sub.subscription.status)
+                }
+            },
         )
+        TtListDivider()
+        TtCompactRow(stringResource(R.string.account_order_history), onClick = { navigate(Routes.ORDERS) })
     }
 }
 
@@ -622,31 +662,19 @@ private fun MaterialsGroup(sub: Subscription?, subscriptionFailed: Boolean, navi
 /** Skeleton in the shape of the real page (hero, then the category tiles); announced once as "Memuat". */
 @Composable
 private fun HomeSkeleton() {
+    val loadingLabel = stringResource(R.string.a11y_loading)
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = TtSpacing.screen, vertical = TtSpacing.s1)
-            .semantics(mergeDescendants = true) { contentDescription = "Memuat" },
+        Modifier.fillMaxWidth().padding(horizontal = TtSpacing.learningScreen, vertical = TtSpacing.s1)
+            .semantics(mergeDescendants = true) { contentDescription = loadingLabel },
         verticalArrangement = Arrangement.spacedBy(TtSpacing.s3),
     ) {
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(TtSpacing.s4)) {
-                Row {
-                    SkeletonBlock(Modifier.width(HomeArtSize.heroArtWidth), height = HomeArtSize.heroArtHeight)
-                    Spacer(Modifier.width(TtSpacing.s4))
-                    Column(Modifier.weight(1f)) {
-                        SkeletonBlock(Modifier.fillMaxWidth(0.5f))
-                        Spacer(Modifier.height(TtSpacing.s2))
-                        SkeletonBlock(Modifier.fillMaxWidth(0.7f), height = TtSpacing.s6)
-                    }
-                }
-                Spacer(Modifier.height(TtSpacing.s4))
-                SkeletonBlock(height = TtSize.buttonHeight)
-            }
-        }
+        // Compact "Lanjutkan belajar" card (TT-034: no child row above it).
+        SkeletonBlock(height = TtSize.listItemLarge + TtSpacing.s6)
         Spacer(Modifier.height(TtSpacing.s2))
         SkeletonBlock(Modifier.fillMaxWidth(0.45f), height = TtSpacing.s5)
         repeat(2) {
             Row(horizontalArrangement = Arrangement.spacedBy(TtSpacing.cardGap)) {
-                repeat(2) { SkeletonBlock(Modifier.weight(1f), height = HomeArtSize.tileArtHeight + TtSpacing.s12) }
+                repeat(2) { SkeletonBlock(Modifier.weight(1f), height = HomeArtSize.skeletonTile) }
             }
         }
     }

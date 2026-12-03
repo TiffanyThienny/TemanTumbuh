@@ -21,6 +21,11 @@ val localProps = Properties().apply {
 val apiBaseUrl: String = localProps.getProperty("temantumbuh.apiBaseUrl")
     ?: (project.findProperty("temantumbuh.apiBaseUrl") as String?)
     ?: "http://10.0.2.2:8080"
+// Debug demo mode (ADR 0017). Same priority; default true. Applied to the debug build type only; release
+// hard-codes DEMO_MODE=false and its DemoModeFactory always returns DemoMode.Disabled.
+val demoMode: Boolean = (localProps.getProperty("temantumbuh.demoMode")
+    ?: (project.findProperty("temantumbuh.demoMode") as String?)
+    ?: "true").trim().toBooleanStrictOrNull() ?: true
 
 android {
     namespace = "id.temantumbuh.app"
@@ -39,8 +44,11 @@ android {
     buildTypes {
         debug {
             // Debug may talk to http://10.0.2.2 (see src/debug/res/xml/network_security_config.xml).
+            buildConfigField("boolean", "DEMO_MODE", demoMode.toString())
         }
         release {
+            // Demo mode never exists in release (ADR 0017, review L-2), whatever temantumbuh.demoMode says.
+            buildConfigField("boolean", "DEMO_MODE", "false")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -73,6 +81,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    // TT-031 (ADR 0019): ProcessLifecycleOwner ends a consultation chat when the app goes to the background.
+    // Same version as the other lifecycle artifacts (already a transitive runtime dependency).
+    implementation("androidx.lifecycle:lifecycle-process:${libs.versions.lifecycle.get()}")
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

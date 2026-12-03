@@ -19,7 +19,7 @@ class TtsController(context: Context) {
 
     private var initStatus: Int? = null
     private var language: String = "id"
-    private var rate: Float = 0.9f
+    private val rate: Float = TtsDecision.SPEECH_RATE
     private var tts: TextToSpeech? = null
 
     init {
@@ -40,11 +40,6 @@ class TtsController(context: Context) {
         applyLanguage()
     }
 
-    fun setRate(r: Float) {
-        rate = r.coerceIn(0.5f, 1.5f)
-        tts?.setSpeechRate(rate)
-    }
-
     private fun applyLanguage() {
         val status = initStatus ?: return
         val engine = tts
@@ -57,8 +52,10 @@ class TtsController(context: Context) {
 
     /** Speaks [text] if ready; returns false when the UI should rely on the visible text. */
     fun speak(text: String): Boolean {
-        if (_availability.value != TtsAvailability.Ready) return false
+        if (!TtsDecision.canSpeak(_availability.value)) return false
         val engine = tts ?: return false
+        // The rate is set again right before each utterance: some engines reset it on setLanguage (TT-032).
+        engine.setSpeechRate(rate)
         return engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "tt-${text.hashCode()}") == TextToSpeech.SUCCESS
     }
 

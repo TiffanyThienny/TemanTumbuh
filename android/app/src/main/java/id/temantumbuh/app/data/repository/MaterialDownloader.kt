@@ -11,6 +11,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import id.temantumbuh.app.R
+import id.temantumbuh.app.ui.common.UiText
 
 /**
  * Downloads `GET /materials/{id}/download` with the authenticated client (server checks entitlement)
@@ -39,12 +41,12 @@ class MaterialDownloader(
     }
 
     /** Returns an error message, or null when a viewer was opened. */
-    fun open(ctx: Context, d: Downloaded): String? {
+    fun open(ctx: Context, d: Downloaded): UiText? {
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", d.file)
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, d.mimeType)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         return try { ctx.startActivity(intent); null } catch (e: ActivityNotFoundException) {
-            "Tidak ada aplikasi untuk membuka file ini."
+            UiText.res(R.string.no_app_for_file)
         }
     }
 

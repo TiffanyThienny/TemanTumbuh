@@ -4,13 +4,11 @@ export const reasonSchema = z.object({
   reason: z.string().trim().min(3, "Alasan minimal 3 karakter.").max(1000, "Alasan maksimal 1000 karakter."),
 });
 
-export const httpsUrl = z
-  .string()
-  .trim()
-  .pipe(z.url("URL belum valid."))
-  .refine((u) => u.startsWith("https://"), "URL harus diawali https://");
-
-export const acceptBookingSchema = z.object({ meeting_url: httpsUrl });
+/** Consultation chat message (TT-031): trimmed, 1–2000 characters, as the backend enforces. */
+export const CHAT_MESSAGE_MAX = 2000;
+export const chatMessageSchema = z.object({
+  body: z.string().trim().min(1, "Pesan tidak boleh kosong.").max(CHAT_MESSAGE_MAX, `Pesan maksimal ${CHAT_MESSAGE_MAX} karakter.`),
+});
 
 export const serviceSchema = z.object({
   title: z.string().trim().min(3, "Judul minimal 3 karakter.").max(150, "Judul maksimal 150 karakter."),

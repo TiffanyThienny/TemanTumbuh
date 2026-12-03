@@ -15,6 +15,8 @@ data class LearningItem(
     /** Text passed to TextToSpeech. No audio files are used. */
     val speech: String,
     val imageUrl: String?,
+    /** Stable content key (`apple`, `A`, `3`); the content id when the server sent no key. */
+    val key: String = id,
 )
 
 object LearningItemMapper {
@@ -42,6 +44,6 @@ object LearningItemMapper {
             }
             else -> ""
         }
-        return LearningItem(content.id, content.categoryCode, glyph, pictures, word, sentence, speech, content.imageUrl)
+        return LearningItem(content.id, content.categoryCode, glyph, pictures, word, sentence, speech, content.imageUrl, content.key.ifBlank { content.id })
     }
 }

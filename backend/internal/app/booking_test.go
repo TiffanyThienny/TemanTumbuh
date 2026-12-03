@@ -120,13 +120,13 @@ func TestConsultationPaymentFlowAndLatePaymentRefund(t *testing.T) {
 		t.Fatal("double booking")
 	}
 
-	// Teacher confirms with a meeting link; http links are rejected.
-	e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/accept", cs.teacher.Token, map[string]any{"meeting_url": "http://insecure.example"}), 422)
+	// Teacher confirms without a meeting link (TT-031, ADR 0019): sending meeting_url is refused.
+	e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/accept", cs.teacher.Token, map[string]any{"meeting_url": "https://meet.example/abc"}), 422)
 	other := e.verifiedTeacher()
-	e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/accept", other.Token, map[string]any{"meeting_url": "https://meet.example/x"}), 404)
-	acc := e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/accept", cs.teacher.Token, map[string]any{"meeting_url": "https://meet.example/abc"}), 200)
-	if acc.data()["status"] != "CONFIRMED" {
-		t.Fatal("not confirmed")
+	e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/accept", other.Token, nil), 404)
+	acc := e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/accept", cs.teacher.Token, nil), 200)
+	if _, present := acc.data()["meeting_url"]; acc.data()["status"] != "CONFIRMED" || present {
+		t.Fatalf("not confirmed or meeting_url returned: %v", acc.data())
 	}
 	e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/complete", cs.teacher.Token, nil), 409) // not started yet
 	e.must(e.do("POST", "/bookings/"+bookingB+"/review", b.Token, map[string]any{"rating": 5}), 409)

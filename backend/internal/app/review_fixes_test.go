@@ -88,7 +88,7 @@ func TestLoginThrottledPerAccount(t *testing.T) {
 	}
 	// Other accounts are unaffected.
 	q := e.register(auth.RoleParent)
-	e.must(e.do("POST", "/auth/login", "", map[string]any{"email": q.Email, "password": "secret123"}), 200)
+	e.must(e.do("POST", "/auth/login", "", map[string]any{"email": q.Email, "password": testPassword}), 200)
 }
 
 // Review F-09: cancelling an unpaid booking also cancels its checkout.

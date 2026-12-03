@@ -129,13 +129,14 @@ func TestSeedMigrateGate(t *testing.T) {
 		}
 		noLedger(c.label)
 	}
+	all := "[" + strings.Join(embeddedVersions(t), ", ") + "]"
 	r := runSeed(t, migrations.FS, env, "migrate", "-plan", "-expect-db", name, "-expect-port", port())
-	if r.code != seedcmd.ExitOK || !strings.Contains(r.stdout, "would apply [0001_init]") || !strings.Contains(r.stdout, "nothing applied") {
+	if r.code != seedcmd.ExitOK || !strings.Contains(r.stdout, "would apply "+all) || !strings.Contains(r.stdout, "nothing applied") {
 		t.Fatalf("plan: %+v", r)
 	}
 	noLedger("plan")
 
-	if r := runSeed(t, migrations.FS, env, "migrate", "-expect-db", name, "-expect-port", port()); r.code != seedcmd.ExitOK || !strings.Contains(r.stdout, "applied [0001_init]") {
+	if r := runSeed(t, migrations.FS, env, "migrate", "-expect-db", name, "-expect-port", port()); r.code != seedcmd.ExitOK || !strings.Contains(r.stdout, "applied "+all) {
 		t.Fatalf("first migrate: %+v", r)
 	}
 	if st := mustStatus(t, db, migrations.FS); st.State != platform.StateManaged {
@@ -145,7 +146,7 @@ func TestSeedMigrateGate(t *testing.T) {
 		t.Fatalf("second migrate: %+v", r)
 	}
 
-	pending := migrationsWith(t, map[string]string{"0002_test.up.sql": `CREATE TABLE t_g11 (x int)`})
+	pending := migrationsWith(t, map[string]string{"9001_test.up.sql": `CREATE TABLE t_g11 (x int)`})
 	for _, confirm := range []string{"", "wrong_name"} {
 		args := []string{"migrate", "-expect-db", name, "-expect-port", port()}
 		if confirm != "" {
@@ -260,9 +261,12 @@ func TestSeedTargetChecksAllSubcommands(t *testing.T) {
 func TestSeedAndStartupRefuseNonUTF8(t *testing.T) {
 	name, url := newTestDatabase(t, "LATIN1")
 	db := openTestDatabase(t, url)
-	// A MANAGED-looking LATIN1 database (0001 itself contains non-LATIN1 text, so the ledger is built by hand).
+	// A MANAGED-looking LATIN1 database (0001 itself contains non-LATIN1 text, so the ledger is built by hand:
+	// one row per embedded version).
 	mustExec(t, db, `CREATE TABLE schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`)
-	mustExec(t, db, `INSERT INTO schema_migrations(version) VALUES ('0001_init')`)
+	for _, v := range embeddedVersions(t) {
+		mustExec(t, db, `INSERT INTO schema_migrations(version) VALUES ('`+v+`')`)
+	}
 	mustExec(t, db, `CREATE TABLE users (id uuid PRIMARY KEY, email text, role text)`)
 	st := mustStatus(t, db, migrations.FS)
 	if st.State != platform.StateManaged || st.UTF8() {
@@ -313,7 +317,7 @@ func TestSeedRunRefusesUnlessManaged(t *testing.T) {
 	}
 
 	pendName, pendURL, pendDB := managedTestDatabase(t)
-	pending := migrationsWith(t, map[string]string{"0002_test.up.sql": `CREATE TABLE t_g12 (x int)`})
+	pending := migrationsWith(t, map[string]string{"9001_test.up.sql": `CREATE TABLE t_g12 (x int)`})
 	before = catalogSnapshot(t, pendDB)
 	for i, r := range run(pending, pendURL, pendName) {
 		if r.code != seedcmd.ExitRefused {
@@ -490,7 +494,7 @@ func TestAPISchemaCheck(t *testing.T) {
 	if _, err := db.CheckStartup(ctx, migrations.FS); err != nil {
 		t.Fatalf("MANAGED refused: %v", err)
 	}
-	if _, err := db.CheckStartup(ctx, migrationsWith(t, map[string]string{"0002_x.up.sql": "SELECT 1"})); err == nil {
+	if _, err := db.CheckStartup(ctx, migrationsWith(t, map[string]string{"9001_x.up.sql": "SELECT 1"})); err == nil {
 		t.Fatal("MANAGED_PENDING served")
 	}
 	mustExec(t, db, `INSERT INTO schema_migrations(version) VALUES ('0099_unknown')`)

@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonElement
 /*
  * Wire + domain models matching docs/api/api.md (Core objects). Field names use snake_case on the wire.
  * Money is integer IDR (Long). Times are RFC 3339 UTC strings, formatted in the UI layer.
- * There is no child model: all learning activity belongs to the Parent account.
+ * Child learning profiles (ADR 0007, ADR 0018) belong to one Parent account; a child is never an account.
  */
 
 @Serializable
@@ -53,6 +53,26 @@ data class Tokens(
 
 @Serializable
 data class AuthPayload(val user: User, val tokens: Tokens)
+
+/**
+ * `POST /auth/register/parent` (TT-034): 201 `{user, verification_required: true}` without tokens when the email must
+ * be verified first. [tokens] is only present on an older backend that signed the new account in at once.
+ */
+@Serializable
+data class RegisterPayload(
+    val user: User,
+    @SerialName("verification_required") val verificationRequired: Boolean = false,
+    /** False when the server could not send the code: a resend is allowed at once. */
+    @SerialName("email_sent") val emailSent: Boolean = true,
+    val tokens: Tokens? = null,
+)
+
+/** `POST /auth/verify-email/resend` → 202 `{accepted: true, resend_after_seconds: 60}` (always, no enumeration). */
+@Serializable
+data class ResendPayload(
+    val accepted: Boolean = true,
+    @SerialName("resend_after_seconds") val resendAfterSeconds: Int? = null,
+)
 
 @Serializable
 data class TokensPayload(val tokens: Tokens)
@@ -267,7 +287,7 @@ data class Booking(
     val status: String,
     /** Server sends "" when no note was given. */
     @SerialName("topic_note") val topicNote: String? = null,
-    @SerialName("meeting_url") val meetingUrl: String? = null,
+    // No meeting_url since TT-031 (ADR 0019): consultations happen only inside the app. An old key is ignored.
     @SerialName("teacher_notes") val teacherNotes: String? = null,
     @SerialName("cancel_reason") val cancelReason: String? = null,
     @SerialName("hold_expires_at") val holdExpiresAt: String? = null,
@@ -275,6 +295,38 @@ data class Booking(
     /** Status of the linked order (PENDING/PAID/...), null when no order exists yet. */
     @SerialName("payment_status") val paymentStatus: String? = null,
     val review: Review? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+/**
+ * In-app consultation chat session (TT-031, ADR 0019). [status] is `ACTIVE` or `ENDED`; an ended session never
+ * becomes active again. [closesAt] is the booking `end_at`. The id is kept in memory only, never persisted.
+ */
+@Serializable
+data class ConsultationSession(
+    val id: String,
+    @SerialName("booking_id") val bookingId: String,
+    val status: String,
+    @SerialName("started_by") val startedBy: String = "",
+    @SerialName("started_at") val startedAt: String,
+    @SerialName("ended_at") val endedAt: String? = null,
+    /** `LEFT_APP`, `ENDED_BY_PARENT`, `ENDED_BY_TEACHER`, `HEARTBEAT_TIMEOUT` or `BOOKING_ENDED`; null while active. */
+    @SerialName("end_reason") val endReason: String? = null,
+    @SerialName("parent_joined_at") val parentJoinedAt: String? = null,
+    @SerialName("teacher_joined_at") val teacherJoinedAt: String? = null,
+    @SerialName("closes_at") val closesAt: String? = null,
+) {
+    val isActive: Boolean get() = status == "ACTIVE"
+}
+
+/** One chat message; [seq] is the polling cursor (monotonic for the whole database, gaps are normal). */
+@Serializable
+data class ConsultationMessage(
+    val id: String,
+    @SerialName("session_id") val sessionId: String,
+    val seq: Long,
+    @SerialName("sender_role") val senderRole: String,
+    val body: String,
     @SerialName("created_at") val createdAt: String? = null,
 )
 
@@ -324,6 +376,26 @@ data class LearningSession(
     @SerialName("started_at") val startedAt: String,
     @SerialName("ended_at") val endedAt: String? = null,
     @SerialName("duration_seconds") val durationSeconds: Long? = null,
+    /** Child learning profile the session belongs to (ADR 0018); null for sessions without a child. */
+    @SerialName("child_id") val childId: String? = null,
+)
+
+/**
+ * Child learning profile from `GET /me/children` (ADR 0007, ADR 0018): nickname, birth year and learning needs
+ * only. [estimatedAge] and [ageNotice] are computed by the server on every read; [locked] is kept for compatibility,
+ * always false since TT-033 (ADR 0018 amended) and ignored by the app.
+ */
+@Serializable
+data class ChildProfileDto(
+    val id: String,
+    val nickname: String,
+    @SerialName("birth_year") val birthYear: Int,
+    @SerialName("learning_needs") val learningNeeds: List<String> = emptyList(),
+    @SerialName("estimated_age") val estimatedAge: Int = 0,
+    @SerialName("age_notice") val ageNotice: Boolean = false,
+    val locked: Boolean = false,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
 )
 
 @Serializable
@@ -360,17 +432,36 @@ data class SimulationResult(
 
 /** Exact disclaimer from the API contract; used as fallback when the server omits it. */
 const val SIMULATION_DISCLAIMER = "Hasil ini adalah simulasi, bukan prediksi AI sungguhan."
-const val SIMULATION_BADGE = "Simulasi AI · Mode Demo"
+
 
 // ---- Request bodies ----
 @Serializable data class LoginRequest(val email: String, val password: String)
-@Serializable data class RegisterParentRequest(val name: String, val email: String, val password: String, val phone: String? = null)
+@Serializable data class RegisterParentRequest(
+    val name: String,
+    val email: String,
+    val password: String,
+    val phone: String? = null,
+    /** App language "id"/"en" picked on Register (TT-034); null = not sent. */
+    val language: String? = null,
+)
+/** TT-034 (review M-1): the account password is required; a wrong one is a 422 `INVALID_CODE` like a wrong code. */
+@Serializable data class VerifyEmailRequest(val email: String, val code: String, val password: String)
+@Serializable data class ResendVerificationRequest(val email: String)
 @Serializable data class RefreshRequest(@SerialName("refresh_token") val refreshToken: String)
 @Serializable data class LogoutRequest(@SerialName("refresh_token") val refreshToken: String, @SerialName("device_token") val deviceToken: String? = null)
 @Serializable data class UpdateMeRequest(val name: String? = null, val phone: String? = null, val language: String? = null)
 @Serializable data class ChangePasswordRequest(@SerialName("current_password") val currentPassword: String, @SerialName("new_password") val newPassword: String)
 @Serializable data class SimulationRequest(@SerialName("selected_label") val selectedLabel: String, @SerialName("session_id") val sessionId: String? = null)
-@Serializable data class StartSessionRequest(@SerialName("category_code") val categoryCode: String)
+@Serializable data class StartSessionRequest(
+    @SerialName("category_code") val categoryCode: String,
+    /** Optional (ADR 0018); omitted from the JSON when null (AppJson explicitNulls = false). */
+    @SerialName("child_id") val childId: String? = null,
+)
+@Serializable data class ChildProfileRequest(
+    val nickname: String,
+    @SerialName("birth_year") val birthYear: Int,
+    @SerialName("learning_needs") val learningNeeds: List<String> = emptyList(),
+)
 @Serializable data class SessionEventRequest(val type: String, @SerialName("content_id") val contentId: String? = null, @SerialName("category_code") val categoryCode: String? = null)
 @Serializable data class CreateOrderRequest(
     val type: String,
@@ -382,4 +473,8 @@ const val SIMULATION_BADGE = "Simulasi AI · Mode Demo"
 @Serializable data class CreateBookingRequest(@SerialName("service_id") val serviceId: String, @SerialName("start_at") val startAt: String, @SerialName("topic_note") val topicNote: String? = null)
 @Serializable data class RescheduleRequest(@SerialName("start_at") val startAt: String)
 @Serializable data class ReviewRequest(val rating: Int, val comment: String? = null)
+/** `POST /consultation-sessions/{id}/end`: [reason] is `LEFT_APP` or `USER_ENDED`. */
+@Serializable data class EndSessionRequest(val reason: String)
+/** `POST /consultation-sessions/{id}/messages`: trimmed, 1–2000 characters. */
+@Serializable data class SendMessageRequest(val body: String)
 @Serializable data class DeviceRequest(val token: String, val platform: String = "ANDROID")

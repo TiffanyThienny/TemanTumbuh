@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import id.temantumbuh.app.data.prefs.PreferencesRepository
 import id.temantumbuh.app.data.repository.LearningRepository
+import id.temantumbuh.app.data.demo.ProgressStatus
 import id.temantumbuh.app.domain.learning.LearningItem
+import id.temantumbuh.app.domain.learning.LocalLearningProgress
 import id.temantumbuh.app.domain.learning.LearningItemMapper
 import id.temantumbuh.app.domain.model.LearningContent
 import id.temantumbuh.app.ui.common.UiState
@@ -15,12 +17,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-fun categoryLabel(code: String) = when (code) {
-    "NUMBER" -> "Angka"
-    "LETTER" -> "Huruf"
-    "VOCABULARY" -> "Kosakata"
-    "OBJECT" -> "Benda"
-    else -> code
+import id.temantumbuh.app.R
+import id.temantumbuh.app.ui.common.UiText
+
+fun categoryLabel(code: String): UiText = when (code) {
+    "NUMBER" -> UiText.res(R.string.category_number)
+    "LETTER" -> UiText.res(R.string.category_letter)
+    "VOCABULARY" -> UiText.res(R.string.category_vocabulary)
+    "OBJECT" -> UiText.res(R.string.category_object)
+    else -> UiText.raw(code)
 }
 
 enum class Feedback { NONE, CORRECT, TRY_AGAIN }
@@ -36,18 +41,37 @@ data class LearningUi(
     val trackingUnavailable: Boolean = false,
     val finishing: Boolean = false,
     val finishedSessionId: String? = null,
+    /** Demo mode: progress is kept on the device (no server session, ADR 0017). */
+    val localMode: Boolean = false,
+    /** Demo mode: local status per content key (selected child). */
+    val statuses: Map<String, ProgressStatus> = emptyMap(),
+    /** Demo mode: items opened in this visit (for the local summary). */
+    val viewed: Set<String> = emptySet(),
+    /** Demo mode: set by [LearningViewModel.finish]; the screen opens the local summary. */
+    val finishedLocal: LocalSessionResult? = null,
 ) {
     val items: List<LearningItem>
         get() = (contents as? UiState.Success)?.data?.map { LearningItemMapper.map(it, language) }.orEmpty()
     val current: LearningItem? get() = items.getOrNull(index)
 }
 
+/** Result of a local (demo) learning visit: items marked done and items opened. */
+data class LocalSessionResult(val done: Int, val seen: Int)
+
+/**
+ * @param startKey content key to open first (from the Belajar path); the first item when null/unknown.
+ * @param local non-null in demo mode: progress goes to the device and no session or event is POSTed.
+ */
 class LearningViewModel(
     private val category: String,
     private val repo: LearningRepository,
     private val prefs: PreferencesRepository,
+    private val startKey: String? = null,
+    private val local: LocalLearningProgress? = null,
+    /** Demo mode off (TT-030): the child profile sent as `child_id` with the new session; null = none. */
+    private val sessionChild: (suspend () -> String?)? = null,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(LearningUi())
+    private val _state = MutableStateFlow(LearningUi(localMode = local != null))
     val state: StateFlow<LearningUi> = _state
 
     init {
@@ -62,8 +86,13 @@ class LearningViewModel(
         viewModelScope.launch {
             repo.contents(category).fold(
                 onSuccess = { cached ->
-                    _state.update { it.copy(contents = UiState.Success(cached.data, cached.fromCache), index = 0) }
-                    if (_state.value.sessionId == null) startSession()
+                    val start = startKey?.let { k -> cached.data.indexOfFirst { (it.key.ifBlank { it.id }) == k } }?.takeIf { it >= 0 } ?: 0
+                    _state.update { it.copy(contents = UiState.Success(cached.data, cached.fromCache), index = start) }
+                    if (local != null) {
+                        val statuses = local.statuses(category)
+                        val doneIds = _state.value.items.filter { statuses[it.key] == ProgressStatus.DONE }.map { it.id }
+                        _state.update { it.copy(statuses = statuses, completed = it.completed + doneIds) }
+                    } else if (_state.value.sessionId == null) startSession()
                     viewed()
                 },
                 onFailure = { e -> _state.update { it.copy(contents = e.toErrorState()) } },
@@ -72,16 +101,28 @@ class LearningViewModel(
     }
 
     private suspend fun startSession() {
-        repo.startSession(category).fold(
+        val childId = runCatching { sessionChild?.invoke() }.getOrNull()
+        var result = repo.startSession(category, childId)
+        // The server is the authority on the profile (ADR 0018): when it was deleted meanwhile, the
+        // session is still recorded for the Parent account, without a child.
+        val code = (result.exceptionOrNull() as? id.temantumbuh.app.data.api.AppError.Api)?.code
+        if (childId != null && code in CHILD_SESSION_ERRORS) result = repo.startSession(category, null)
+        result.fold(
             onSuccess = { s -> _state.update { it.copy(sessionId = s.id, trackingUnavailable = false) } },
             onFailure = { _state.update { it.copy(trackingUnavailable = true) } },
         )
     }
 
-    fun toggleLanguage() {
-        val next = if (_state.value.language == "id") "en" else "id"
+    fun toggleLanguage() = setLanguage(if (_state.value.language == "id") "en" else "id")
+
+    /**
+     * Switches the language of the content and TTS for this activity only (TT-030 A2): the stored language is the
+     * app language (Akun / Register), so this in-activity switch is not persisted and the next activity starts in
+     * the app language again.
+     */
+    fun setLanguage(next: String) {
+        if (next == _state.value.language) return
         _state.update { it.copy(language = next) }
-        viewModelScope.launch { prefs.setLanguage(next) }
     }
 
     fun go(delta: Int) {
@@ -93,7 +134,7 @@ class LearningViewModel(
         viewed()
     }
 
-    fun audioPlayed() = event("AUDIO_PLAYED")
+    fun audioPlayed() { if (local == null) event("AUDIO_PLAYED") }
 
     /** Answer for the number quiz; non-shaming feedback. */
     fun answer(choice: String) {
@@ -105,32 +146,67 @@ class LearningViewModel(
         val item = _state.value.current ?: return
         val first = item.id !in _state.value.completed
         _state.update { it.copy(completed = it.completed + item.id, feedback = Feedback.CORRECT) }
-        if (first) event("ITEM_COMPLETED")
+        if (local != null) {
+            _state.update { it.copy(statuses = it.statuses + (item.key to ProgressStatus.DONE)) }
+            viewModelScope.launch { local.mark(category, item.key, ProgressStatus.DONE) }
+        } else if (first) event("ITEM_COMPLETED")
     }
 
     fun finish() {
         if (_state.value.finishing) return
+        if (local != null) {
+            val s = _state.value
+            val done = s.items.count { it.id in s.completed && it.key in s.viewed }
+            _state.update { it.copy(finishedLocal = LocalSessionResult(done = done, seen = s.viewed.size)) }
+            return
+        }
         val id = _state.value.sessionId
         if (id == null) { _state.update { it.copy(finishedSessionId = "") }; return }
         _state.update { it.copy(finishing = true) }
         viewModelScope.launch {
-            repo.completeSession(id) // idempotent; summary screen re-reads from the server
-            _state.update { it.copy(finishing = false, finishedSessionId = id) }
+            val result = repo.completeSession(id) // idempotent; summary screen re-reads from the server
+            // A deleted session (404, B1) has no summary: leave the activity quietly instead.
+            val target = if (isSessionGone(result.exceptionOrNull())) "" else id
+            _state.update { it.copy(finishing = false, finishedSessionId = target) }
         }
     }
 
-    private fun viewed() = event("ITEM_VIEWED")
+    private fun viewed() {
+        if (local == null) { event("ITEM_VIEWED"); return }
+        val item = _state.value.current ?: return
+        _state.update { s ->
+            val status = if (s.statuses[item.key] == ProgressStatus.DONE) ProgressStatus.DONE else ProgressStatus.IN_PROGRESS
+            s.copy(viewed = s.viewed + item.key, statuses = s.statuses + (item.key to status))
+        }
+        viewModelScope.launch { local.mark(category, item.key, ProgressStatus.IN_PROGRESS) }
+    }
 
     private fun event(type: String) {
         val s = _state.value
         val sid = s.sessionId ?: return
         val item = s.current ?: return
-        viewModelScope.launch { repo.sendEvent(sid, type, item.id, category) }
+        viewModelScope.launch {
+            val failure = repo.sendEvent(sid, type, item.id, category).exceptionOrNull()
+            // B1: a 404 means the session is gone (deleted together with its child profile). Treat it as "session
+            // ended" and quietly start a new one; learning goes on and no error is shown.
+            if (isSessionGone(failure) && _state.value.sessionId == sid) {
+                _state.update { it.copy(sessionId = null) }
+                startSession()
+            }
+        }
     }
 
     /** 3 choices including the answer, stable per item. */
     fun choicesFor(item: LearningItem): List<String> = numberChoices(item.glyph, _state.value.items.map { it.glyph })
 }
+
+/** True when the server no longer has the session (404, e.g. deleted together with its child profile, ADR 0018). */
+internal fun isSessionGone(e: Throwable?): Boolean = (e as? id.temantumbuh.app.data.api.AppError.Api)?.httpStatus == 404
+
+/** Session errors after which the session is started again without `child_id`. */
+private val CHILD_SESSION_ERRORS = setOf(
+    id.temantumbuh.app.data.demo.ChildErrorCodes.NOT_FOUND,
+)
 
 fun numberChoices(answer: String, all: List<String>, count: Int = 3): List<String> {
     val others = all.distinct().filter { it != answer && it.isNotBlank() }

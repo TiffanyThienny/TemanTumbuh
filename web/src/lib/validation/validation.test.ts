@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loginSchema, teacherRegisterSchema, toTeacherRegisterBody } from "./auth";
+import { PASSWORD_EMAIL_ERROR } from "./password";
+import { PHONE_ERROR } from "./phone";
 import { availabilityRuleSchema, availabilitySchema } from "./availability";
 import { materialFormSchema, validateFile } from "./material";
 import { safeParseForm } from "./util";
@@ -29,8 +31,8 @@ describe("teacherRegisterSchema", () => {
   const valid = {
     name: "Bu Sari",
     email: "sari@example.com",
-    password: "rahasia123",
-    confirm_password: "rahasia123",
+    password: "Rahasia#123",
+    confirm_password: "Rahasia#123",
     phone: "",
     bio: "",
     terms: true as const,
@@ -40,21 +42,38 @@ describe("teacherRegisterSchema", () => {
     const r = teacherRegisterSchema.safeParse(valid);
     expect(r.success).toBe(true);
     if (r.success) {
-      expect(toTeacherRegisterBody(r.data)).toEqual({ name: "Bu Sari", email: "sari@example.com", password: "rahasia123" });
+      expect(toTeacherRegisterBody(r.data)).toEqual({ name: "Bu Sari", email: "sari@example.com", password: "Rahasia#123" });
     }
   });
 
-  it("enforces password rules", () => {
-    const short = safeParseForm(teacherRegisterSchema, { ...valid, password: "a1", confirm_password: "a1" });
-    expect(!short.ok && short.errors.password).toBe("Kata sandi minimal 8 karakter.");
-    const noDigit = safeParseForm(teacherRegisterSchema, { ...valid, password: "abcdefgh", confirm_password: "abcdefgh" });
-    expect(!noDigit.ok && noDigit.errors.password).toBe("Kata sandi harus memuat angka.");
-    const noLetter = safeParseForm(teacherRegisterSchema, { ...valid, password: "12345678", confirm_password: "12345678" });
-    expect(!noLetter.ok && noLetter.errors.password).toBe("Kata sandi harus memuat huruf.");
+  it("enforces the password policy (TT-034)", () => {
+    const pw = (password: string) => safeParseForm(teacherRegisterSchema, { ...valid, password, confirm_password: password });
+    const err = (password: string) => {
+      const r = pw(password);
+      return r.ok ? null : r.errors.password;
+    };
+    expect(err("Ab#12")).toBe("Kata sandi minimal 10 karakter.");
+    expect(err("Ab#1".repeat(19))).toMatch(/terlalu panjang/);
+    expect(err("ABCDEF#123")).toBe("Kata sandi harus memuat huruf kecil.");
+    expect(err("abcdef#123")).toBe("Kata sandi harus memuat huruf besar.");
+    expect(err("Abcdefg#hi")).toBe("Kata sandi harus memuat angka.");
+    expect(err("Abcdefg123")).toBe("Kata sandi harus memuat simbol, misalnya ! ? # @ _.");
+    expect(pw("Abcdefg#12").ok).toBe(true);
+  });
+
+  it("refuses a password that contains the email local part (case-insensitive, >= 3 chars)", () => {
+    const r = safeParseForm(teacherRegisterSchema, { ...valid, password: "X#1SARIabc", confirm_password: "X#1SARIabc" });
+    expect(!r.ok && r.errors.password).toBe(PASSWORD_EMAIL_ERROR);
+    // Local part shorter than 3 characters: the rule does not apply.
+    const short = safeParseForm(teacherRegisterSchema, { ...valid, email: "bu@example.com", password: "Xbu#12345a", confirm_password: "Xbu#12345a" });
+    expect(short.ok).toBe(true);
+    // Reported even while other fields are still invalid.
+    const early = safeParseForm(teacherRegisterSchema, { name: "", email: "sari@example.com", password: "X#1sariabc", confirm_password: "", terms: false });
+    expect(!early.ok && early.errors.password).toBe(PASSWORD_EMAIL_ERROR);
   });
 
   it("rejects mismatched confirmation", () => {
-    expect(safeParseForm(teacherRegisterSchema, { ...valid, confirm_password: "lain12345" })).toEqual({
+    expect(safeParseForm(teacherRegisterSchema, { ...valid, confirm_password: "Lain#12345" })).toEqual({
       ok: false,
       errors: { confirm_password: "Kata sandi tidak sama." },
     });
@@ -62,7 +81,7 @@ describe("teacherRegisterSchema", () => {
 
   it("reports a confirmation mismatch even while other fields are still invalid", () => {
     // Only password + confirmation filled in: name, email and terms are still invalid.
-    const r = safeParseForm(teacherRegisterSchema, { name: "", email: "", password: "rahasia123", confirm_password: "rahasia12", terms: false });
+    const r = safeParseForm(teacherRegisterSchema, { name: "", email: "", password: "Rahasia#123", confirm_password: "Rahasia#12", terms: false });
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.errors.confirm_password).toBe("Kata sandi tidak sama.");
@@ -82,12 +101,26 @@ describe("teacherRegisterSchema", () => {
     const r = safeParseForm(teacherRegisterSchema, { ...valid, phone: "12ab", terms: false });
     expect(r.ok).toBe(false);
     if (!r.ok) {
-      expect(r.errors.phone).toMatch(/Nomor telepon belum valid/);
+      expect(r.errors.phone).toBe(PHONE_ERROR);
       expect(r.errors.terms).toMatch(/Setujui syarat/);
+    }
+  });
+
+  it("validates an Indonesian mobile phone and sends it normalised to +628…", () => {
+    for (const phone of ["0812-3456-7890", "+6281234567890", "6281234567890", "0812 345 678"]) {
+      const r = teacherRegisterSchema.safeParse({ ...valid, phone });
+      expect(r.success, phone).toBe(true);
+    }
+    const r = teacherRegisterSchema.safeParse({ ...valid, phone: "0812-3456-7890" });
+    if (r.success) expect(toTeacherRegisterBody(r.data).phone).toBe("+6281234567890");
+    for (const phone of ["021345678", "0712345678", "081234567", "08123456789012", "+6181234567890"]) {
+      const bad = safeParseForm(teacherRegisterSchema, { ...valid, phone });
+      expect(!bad.ok && bad.errors.phone, phone).toBe(PHONE_ERROR);
     }
   });
 });
 
+// Original materialFormSchema and availability tests, restored from git HEAD by the main session (TT-034).
 describe("materialFormSchema", () => {
   const valid = {
     title: "Belajar Huruf",
@@ -167,5 +200,16 @@ describe("availability schemas", () => {
       }).success,
     ).toBe(true);
     expect(availabilitySchema.safeParse({ rules: [] }).success).toBe(true);
+  });
+});
+
+// TT-034 slice W: extra validateFile coverage.
+describe("validateFile", () => {
+  it("checks size and MIME type per rule", () => {
+    expect(validateFile(new File(["x"], "a.pdf", { type: "application/pdf" }), "MAIN")).toBeNull();
+    expect(validateFile(new File(["x"], "a.gif", { type: "image/gif" }), "COVER")).toMatch(/Jenis file tidak didukung/);
+    const big = new File(["x"], "c.png", { type: "image/png" });
+    Object.defineProperty(big, "size", { value: 3 * 1024 * 1024 });
+    expect(validateFile(big, "COVER")).toMatch(/Ukuran file terlalu besar/);
   });
 });

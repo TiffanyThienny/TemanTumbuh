@@ -17,3 +17,7 @@ backend/.devdata/
 backend/storage/
 *.service-account.json
 firebase-adminsdk*.json
+
+# JVM crash / replay logs
+hs_err_pid*.log
+replay_pid*.log

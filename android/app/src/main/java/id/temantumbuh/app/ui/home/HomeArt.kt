@@ -4,7 +4,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -45,6 +48,18 @@ object HomeArtSize {
     val heroArtHeight = 80.dp
     val mark = 40.dp
     val arrowDot = 28.dp
+    /** Design A category tile mark (rounded square) and its cartoon. */
+    val categoryMark = 36.dp
+    val categoryMarkArt = 30.dp
+    /** Date block of schedule rows ("RAB / 2 / Des"). */
+    val dateBlock = 52.dp
+    val skeletonTile = 96.dp
+    /** Compact "Lanjutkan belajar" card (TT-034): art area and the play mark. */
+    val slimArtWidth = 72.dp
+    val slimArtHeight = 56.dp
+    val playMark = 40.dp
+    /** Alpha of the soft category tint behind a category tile (the art draws the full-colour shape on it). */
+    const val TILE_TINT = 0.4f
 }
 
 /** Container (background shape), ink (strong accent, icons) and text colour of one category. */
@@ -133,6 +148,9 @@ fun CategoryArt(code: String?, modifier: Modifier = Modifier) {
     val palette = categoryPalette(code)
     val ink = artInk()
     val m = rememberTextMeasurer()
+    // TT-027: Benda shows the cartoon cat and ball (same drawings as the item list), not generic shapes.
+    val cat = rememberVectorPainter(remember { objectArtVector("kucing") })
+    val ball = rememberVectorPainter(remember { objectArtVector("bola") })
     Canvas(modifier) {
         backgroundShape(code, palette.container)
         val f = frame(160f, 96f)
@@ -140,7 +158,12 @@ fun CategoryArt(code: String?, modifier: Modifier = Modifier) {
             "NUMBER" -> drawAbacus(f, ink, m)
             "LETTER" -> drawLetterBlocks(f, ink, m)
             "VOCABULARY" -> drawWordBubbles(f, ink, m)
-            "OBJECT" -> drawEverydayObjects(f, ink)
+            "OBJECT" -> {
+                val catAt = f.p(22f, 6f)
+                translate(catAt.x, catAt.y) { with(cat) { draw(f.size(84f, 84f)) } }
+                val ballAt = f.p(96f, 30f)
+                translate(ballAt.x, ballAt.y) { with(ball) { draw(f.size(58f, 58f)) } }
+            }
             else -> drawCircle(ink.muted.copy(alpha = 0.4f), f.d(14f), f.p(80f, 48f))
         }
     }
@@ -302,6 +325,55 @@ fun SproutArt(modifier: Modifier = Modifier) {
         val pot = Path().apply { val a = f.p(38f, 70f); val b = f.p(82f, 70f); val c = f.p(76f, 96f); val d = f.p(44f, 96f); moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y); lineTo(d.x, d.y); close() }
         drawPath(pot, ink.accentDecor)
         drawRoundRect(ink.accent, f.p(33f, 62f), f.size(54f, 10f), CornerRadius(f.d(3f)))
+    }
+}
+
+/**
+ * Calm celebration for the end of a learning session (TT-032): a sage disc, a big mustard star with a soft face,
+ * the brand sprout leaves and a few confetti dots. Decorative only (the headline next to it says what happened).
+ */
+@Composable
+fun CelebrationArt(modifier: Modifier = Modifier) {
+    val ink = artInk()
+    Canvas(modifier) {
+        val f = frame(160f, 120f)
+        drawCircle(ink.secondaryContainer, f.d(54f), f.p(80f, 62f))
+        // Confetti: small dots and short streamers around the disc.
+        drawCircle(ink.accentDecor, f.d(5f), f.p(22f, 30f))
+        drawCircle(ink.primary, f.d(4f), f.p(138f, 24f))
+        drawCircle(ink.tertiary, f.d(3.5f), f.p(146f, 82f))
+        drawCircle(ink.accentDecor.copy(alpha = 0.7f), f.d(3f), f.p(16f, 92f))
+        drawLine(ink.tertiary, f.p(30f, 56f), f.p(38f, 50f), f.d(3f), StrokeCap.Round)
+        drawLine(ink.primary.copy(alpha = 0.7f), f.p(124f, 44f), f.p(132f, 50f), f.d(3f), StrokeCap.Round)
+        drawLine(ink.accentDecor, f.p(118f, 104f), f.p(126f, 98f), f.d(3f), StrokeCap.Round)
+        // Leaves behind the star.
+        fun leaf(from: Offset, c1: Offset, c2: Offset, tip: Offset, c3: Offset, c4: Offset, color: Color) = drawPath(
+            Path().apply {
+                moveTo(from.x, from.y); cubicTo(c1.x, c1.y, c2.x, c2.y, tip.x, tip.y); cubicTo(c3.x, c3.y, c4.x, c4.y, from.x, from.y); close()
+            },
+            color,
+        )
+        leaf(f.p(70f, 96f), f.p(58f, 104f), f.p(42f, 100f), f.p(36f, 90f), f.p(46f, 84f), f.p(62f, 86f), ink.primary)
+        leaf(f.p(90f, 96f), f.p(102f, 104f), f.p(118f, 100f), f.p(124f, 90f), f.p(114f, 84f), f.p(98f, 86f), ink.secondary)
+        // Five-point star (rounded by a stroke in the same colour).
+        val star = Path().apply {
+            val cx = 80f; val cy = 60f; val outer = 36f; val inner = 16f
+            for (i in 0 until 10) {
+                val r = if (i % 2 == 0) outer else inner
+                val a = Math.toRadians(-90.0 + i * 36.0)
+                val pt = f.p(cx + (r * kotlin.math.cos(a)).toFloat(), cy + (r * kotlin.math.sin(a)).toFloat())
+                if (i == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y)
+            }
+            close()
+        }
+        drawPath(star, ink.tertiaryContainer)
+        drawPath(star, ink.tertiary, style = Stroke(f.d(3f), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        // Friendly face.
+        drawCircle(ink.onTertiaryContainer, f.d(2.6f), f.p(73f, 58f))
+        drawCircle(ink.onTertiaryContainer, f.d(2.6f), f.p(87f, 58f))
+        drawArc(ink.onTertiaryContainer, 20f, 140f, false, f.p(73f, 58f), f.size(14f, 10f), style = Stroke(f.d(2.2f), cap = StrokeCap.Round))
+        drawCircle(ink.accentDecor.copy(alpha = 0.5f), f.d(3f), f.p(67f, 66f))
+        drawCircle(ink.accentDecor.copy(alpha = 0.5f), f.d(3f), f.p(93f, 66f))
     }
 }
 

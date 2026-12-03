@@ -23,6 +23,7 @@ import (
 	"github.com/temantumbuh/backend/internal/config"
 	"github.com/temantumbuh/backend/internal/httpx"
 	"github.com/temantumbuh/backend/internal/learning"
+	"github.com/temantumbuh/backend/internal/mail"
 	"github.com/temantumbuh/backend/internal/notify"
 	"github.com/temantumbuh/backend/internal/payment"
 	"github.com/temantumbuh/backend/internal/platform"
@@ -36,11 +37,15 @@ type Server struct {
 	Learning learning.Store // nil when MongoDB is not configured/reachable
 	Pay      payment.Provider
 	Pusher   notify.Pusher
-	Issuer   *auth.Issuer
-	Log      *slog.Logger
-	Now      func() time.Time
+	// Mailer sends verification email (TT-034). nil: built from Cfg by Router when SMTP is configured;
+	// still nil (or not Configured) means email is not configured.
+	Mailer mail.Sender
+	Issuer *auth.Issuer
+	Log    *slog.Logger
+	Now    func() time.Time
 
 	loginFails *ipLimiter
+	mailWG     sync.WaitGroup // asynchronous verification emails in flight (tests wait on it)
 }
 
 func (s *Server) now() time.Time {
@@ -63,6 +68,7 @@ func (s *Server) Router() *gin.Engine {
 	}))
 	r.Use(s.requestLog(), securityHeaders(), s.cors(), bodyLimit())
 	r.NoRoute(func(c *gin.Context) { httpx.Fail(c, httpx.E(404, "NOT_FOUND", "Endpoint tidak ditemukan")) })
+	s.initMailer()
 
 	mw := &auth.Middleware{Issuer: s.Issuer, DB: s.DB.Pool}
 	// Per-client buckets (client = real IP forwarded by the authenticated BFF, else RemoteAddr).
@@ -81,6 +87,8 @@ func (s *Server) Router() *gin.Engine {
 	a.POST("/register/parent", authLimiter.middleware(), s.registerParent)
 	a.POST("/register/teacher", authLimiter.middleware(), s.registerTeacher)
 	a.POST("/login", authLimiter.middleware(), s.login)
+	a.POST("/verify-email", authLimiter.middleware(), s.verifyEmail)
+	a.POST("/verify-email/resend", authLimiter.middleware(), s.resendVerification)
 	a.POST("/refresh", refreshLimiter.middleware(), s.refresh)
 	a.POST("/logout", refreshLimiter.middleware(), s.logout)
 
@@ -118,6 +126,12 @@ func (s *Server) Router() *gin.Engine {
 	any.POST("/devices", s.registerDevice)
 	any.DELETE("/devices/:token", s.deleteDevice)
 	any.POST("/reports", s.createReport)
+	// In-app consultation chat sessions (TT-031, ADR 0019): the booking's Parent or Teacher only, else 404.
+	any.GET("/consultation-sessions/:id", s.getConsultationSession)
+	any.POST("/consultation-sessions/:id/heartbeat", s.heartbeatConsultationSession)
+	any.POST("/consultation-sessions/:id/end", s.endConsultationSession)
+	any.GET("/consultation-sessions/:id/messages", s.listConsultationMessages)
+	any.POST("/consultation-sessions/:id/messages", s.sendConsultationMessage)
 
 	// Parent
 	p := v1.Group("", mw.Required(), auth.RequireRole(auth.RoleParent))
@@ -138,11 +152,17 @@ func (s *Server) Router() *gin.Engine {
 	p.GET("/me/library", s.myLibrary)
 	p.GET("/me/subscription", s.mySubscription)
 	p.GET("/me/subscriptions", s.mySubscriptions)
+	p.GET("/me/children", s.listChildren)
+	p.POST("/me/children", s.createChild)
+	p.PATCH("/me/children/:id", s.updateChild)
+	p.DELETE("/me/children/:id", s.deleteChild)
 	p.POST("/bookings", s.createBooking)
 	p.GET("/me/bookings", s.myBookings)
 	p.POST("/bookings/:id/cancel", s.parentCancelBooking)
 	p.POST("/bookings/:id/reschedule", s.parentRescheduleBooking)
 	p.POST("/bookings/:id/review", s.reviewBooking)
+	p.POST("/bookings/:id/sessions", s.parentStartSession)
+	p.GET("/bookings/:id/sessions", s.parentSessions)
 
 	// Teacher
 	t := v1.Group("/teacher", mw.Required(), auth.RequireRole(auth.RoleTeacher))
@@ -177,6 +197,8 @@ func (s *Server) Router() *gin.Engine {
 	t.POST("/bookings/:id/reschedule", s.teacherRescheduleBooking)
 	t.POST("/bookings/:id/complete", s.teacherCompleteBooking)
 	t.POST("/bookings/:id/no-show", s.teacherNoShowBooking)
+	t.POST("/bookings/:id/sessions", s.teacherStartSession)
+	t.GET("/bookings/:id/sessions", s.teacherSessions)
 	t.GET("/earnings/summary", s.earningsSummary)
 	t.GET("/earnings/transactions", s.earningsTransactions)
 	t.GET("/payouts", s.teacherPayouts)
@@ -243,6 +265,25 @@ func (s *Server) Router() *gin.Engine {
 	ad.GET("/audit-logs", s.adminAuditLogs)
 	ad.POST("/notifications/broadcast", s.adminBroadcast)
 	return r
+}
+
+// initMailer builds the SMTP sender from the configuration when none was injected. Without SMTP_HOST
+// email is not configured: Parent registration returns 503 EMAIL_NOT_CONFIGURED.
+func (s *Server) initMailer() {
+	if s.Mailer != nil {
+		return
+	}
+	if !s.Cfg.EmailConfigured() {
+		s.Log.Warn("SMTP_HOST not set; email is not configured, parent registration returns 503 EMAIL_NOT_CONFIGURED")
+		return
+	}
+	m, err := mail.NewSMTP(mail.Config{Host: s.Cfg.SMTPHost, Port: s.Cfg.SMTPPort, Username: s.Cfg.SMTPUsername,
+		Password: s.Cfg.SMTPPassword, From: s.Cfg.SMTPFrom})
+	if err != nil || m == nil {
+		s.Log.Warn("SMTP misconfigured; email is not configured", "err", err)
+		return
+	}
+	s.Mailer = m
 }
 
 // ---------- middleware ----------
@@ -420,7 +461,7 @@ type reasonReq struct {
 func (s *Server) ready(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
 	defer cancel()
-	out := gin.H{"postgres": "up", "redis": "down", "mongo": "down", "midtrans": "not_configured", "fcm": "not_configured"}
+	out := gin.H{"postgres": "up", "redis": "down", "mongo": "down", "midtrans": "not_configured", "fcm": "not_configured", "email": "not_configured"}
 	status := 200
 	if err := s.DB.Pool.Ping(ctx); err != nil {
 		out["postgres"], status = "down", 503
@@ -436,6 +477,9 @@ func (s *Server) ready(c *gin.Context) {
 	}
 	if s.Pusher != nil && s.Pusher.Configured() {
 		out["fcm"] = "configured"
+	}
+	if s.emailConfigured() {
+		out["email"] = "configured"
 	}
 	out["cache_stats"] = gin.H{"hits": s.Cache.Stats.Hits.Load(), "misses": s.Cache.Stats.Misses.Load(), "errors": s.Cache.Stats.Errors.Load()}
 	c.JSON(status, out)

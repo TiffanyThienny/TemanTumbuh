@@ -9,6 +9,9 @@ import { Button, LinkButton } from "@/components/ui/button";
 import { Checkbox, FormErrorSummary, PasswordField, TagsField, TextArea, TextField, focusFirstInvalid } from "@/components/ui/field";
 import { Banner } from "@/components/ui/states";
 import { Icon } from "@/components/ui/icon";
+import { PasswordChecklist } from "@/components/ui/password-checklist";
+import { PASSWORD_HINT } from "@/lib/validation/password";
+import { PHONE_HINT } from "@/lib/validation/phone";
 
 const INITIAL = { name: "", email: "", password: "", confirm_password: "", phone: "", bio: "", expertise: [] as string[], terms: false };
 
@@ -16,7 +19,7 @@ const INITIAL = { name: "", email: "", password: "", confirm_password: "", phone
 const LABELS: Record<string, string> = {
   name: "Nama lengkap",
   email: "Email",
-  phone: "Nomor telepon",
+  phone: "Nomor HP",
   password: "Kata sandi",
   confirm_password: "Ulangi kata sandi",
   expertise: "Keahlian",
@@ -152,7 +155,7 @@ export function RegisterForm() {
             onBlur={() => form.blur("email")}
           />
           <TextField
-            label="Nomor telepon"
+            label="Nomor HP"
             name="phone"
             type="tel"
             inputMode="tel"
@@ -160,7 +163,7 @@ export function RegisterForm() {
             enterKeyHint="next"
             value={values.phone}
             error={errors.phone}
-            hint="Opsional. Contoh: 081234567890"
+            hint={PHONE_HINT}
             onChange={(e) => form.setValue("phone", e.target.value)}
             onBlur={() => form.blur("phone")}
           />
@@ -173,12 +176,14 @@ export function RegisterForm() {
             required
             autoComplete="new-password"
             enterKeyHint="next"
-            hint="8–72 karakter, memuat huruf dan angka."
+            hint={PASSWORD_HINT}
+            aria-describedby="password-rules"
             value={values.password}
             error={errors.password}
             onChange={(e) => form.setValue("password", e.target.value)}
             onBlur={() => form.blur("password")}
           />
+          <PasswordChecklist id="password-rules" password={values.password} email={values.email} className="-mt-2" />
           <PasswordField
             label="Ulangi kata sandi"
             name="confirm_password"

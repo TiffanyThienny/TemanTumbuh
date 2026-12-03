@@ -1,6 +1,7 @@
 package id.temantumbuh.app.ui.components
 
 import id.temantumbuh.app.ui.theme.isReducedMotion
+import id.temantumbuh.app.inId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,8 +31,8 @@ class ComponentLogicTest {
         assertEquals(BadgeTone.INFO, statusTone("REFUNDED"))
         assertEquals(BadgeTone.INFO, statusTone("COMPLETED"))
         assertEquals(BadgeTone.NEUTRAL, statusTone("CANCELLED"))
-        assertEquals("Lunas", statusLabel("PAID"))
-        assertEquals("SOMETHING_NEW", statusLabel("SOMETHING_NEW"))
+        assertEquals("Lunas", statusText("PAID").inId)
+        assertEquals("SOMETHING_NEW", statusText("SOMETHING_NEW").inId)
     }
 
     @Test

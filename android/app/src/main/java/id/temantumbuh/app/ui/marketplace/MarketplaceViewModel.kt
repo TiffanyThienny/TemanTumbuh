@@ -3,7 +3,8 @@ package id.temantumbuh.app.ui.marketplace
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import id.temantumbuh.app.data.api.AppError
-import id.temantumbuh.app.data.api.userMessage
+import id.temantumbuh.app.ui.common.userMessage
+import androidx.annotation.StringRes
 import id.temantumbuh.app.data.repository.CatalogRepository
 import id.temantumbuh.app.data.repository.Page
 import id.temantumbuh.app.domain.formatRupiah
@@ -14,7 +15,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.launch
+import id.temantumbuh.app.R
+import id.temantumbuh.app.ui.common.UiText
 
 // Marketplace list state. Only filters that GET /materials supports (docs/api/api.md):
 // category_id, sort (newest | popular | price_asc | price_desc), min_price, max_price,
@@ -25,16 +28,16 @@ const val SEARCH_DEBOUNCE_MS = 400L
 /** Prices are integer rupiah; the backend caps material prices at 10,000,000 (9 digits is enough). */
 const val PRICE_MAX_DIGITS = 9
 
-data class SortOption(val value: String, val label: String)
+data class SortOption(val value: String, @StringRes val label: Int)
 
 val SORT_OPTIONS = listOf(
-    SortOption(SORT_NEWEST, "Terbaru"),
-    SortOption("popular", "Terpopuler"),
-    SortOption("price_asc", "Harga terendah"),
-    SortOption("price_desc", "Harga tertinggi"),
+    SortOption(SORT_NEWEST, R.string.sort_newest),
+    SortOption("popular", R.string.sort_popular),
+    SortOption("price_asc", R.string.sort_price_low),
+    SortOption("price_desc", R.string.sort_price_high),
 )
 
-fun sortLabel(value: String): String = SORT_OPTIONS.firstOrNull { it.value == value }?.label ?: value
+fun sortLabel(value: String): UiText = SORT_OPTIONS.firstOrNull { it.value == value }?.let { UiText.res(it.label) } ?: UiText.raw(value)
 
 enum class FilterKey { CATEGORY, SORT, PRICE, SUBSCRIPTION }
 
@@ -59,21 +62,21 @@ data class MarketFilters(
 }
 
 /** One removable chip under the search field. */
-data class ActiveFilterChip(val key: FilterKey, val label: String)
+data class ActiveFilterChip(val key: FilterKey, val label: UiText)
 
-fun priceRangeLabel(min: Long?, max: Long?): String? = when {
-    min != null && max != null -> "${formatRupiah(min)} – ${formatRupiah(max)}"
-    min != null -> "Mulai ${formatRupiah(min)}"
-    max != null -> "Sampai ${formatRupiah(max)}"
+fun priceRangeLabel(min: Long?, max: Long?): UiText? = when {
+    min != null && max != null -> UiText.raw("${formatRupiah(min)} – ${formatRupiah(max)}")
+    min != null -> UiText.res(R.string.price_from, formatRupiah(min))
+    max != null -> UiText.res(R.string.price_up_to, formatRupiah(max))
     else -> null
 }
 
 /** Chips for the applied filters, in a stable order (pure, unit-tested). */
 fun activeFilterChips(f: MarketFilters, categories: List<Category>): List<ActiveFilterChip> = buildList {
-    f.categoryId?.let { id -> add(ActiveFilterChip(FilterKey.CATEGORY, categories.firstOrNull { it.id == id }?.name ?: "Kategori")) }
+    f.categoryId?.let { id -> add(ActiveFilterChip(FilterKey.CATEGORY, categories.firstOrNull { it.id == id }?.name?.let { UiText.raw(it) } ?: UiText.res(R.string.filter_category))) }
     if (f.sort != SORT_NEWEST) add(ActiveFilterChip(FilterKey.SORT, sortLabel(f.sort)))
     priceRangeLabel(f.minPrice, f.maxPrice)?.let { add(ActiveFilterChip(FilterKey.PRICE, it)) }
-    if (f.subscriptionOnly) add(ActiveFilterChip(FilterKey.SUBSCRIPTION, "Bisa dengan langganan"))
+    if (f.subscriptionOnly) add(ActiveFilterChip(FilterKey.SUBSCRIPTION, UiText.res(R.string.material_with_subscription)))
 }
 
 /** Keeps digits only, at most [PRICE_MAX_DIGITS]. */
@@ -90,11 +93,11 @@ data class FilterDraft(
     val maxText: String = "",
     val subscriptionOnly: Boolean = false,
 ) {
-    val priceError: String?
+    val priceError: UiText?
         get() {
             val min = parsePrice(minText) ?: return null
             val max = parsePrice(maxText) ?: return null
-            return if (min > max) "Harga maksimum harus sama dengan atau lebih besar dari harga minimum." else null
+            return if (min > max) UiText.res(R.string.price_range_error) else null
         }
 
     /** null while the draft is invalid. */
@@ -110,6 +113,30 @@ data class FilterDraft(
     }
 }
 
+/**
+ * What the Parent already has (TT-030): material ids from `GET /me/library` (PURCHASE or SUBSCRIPTION; in demo
+ * mode plus local simulated purchases) and whether `GET /me/subscription` is ACTIVE.
+ */
+data class Ownership(val ownedIds: Set<String> = emptySet(), val subscriptionActive: Boolean = false)
+
+/**
+ * True when the store should hide [m] (pure): owned by id, or subscription access (eligible material and an
+ * ACTIVE subscription), or the server's own `access` on the record says so. Never by title.
+ */
+fun isOwnedMaterial(m: Material, o: Ownership): Boolean =
+    m.id in o.ownedIds ||
+        (o.subscriptionActive && m.subscriptionEligible) ||
+        m.access?.owned == true || m.access?.viaSubscription == true
+
+/** The store list without owned materials; [o] null (ownership unknown) shows everything (pure). */
+fun visibleStoreItems(items: List<Material>, o: Ownership?): List<Material> =
+    if (o == null) items else items.filterNot { isOwnedMaterial(it, o) }
+
+/** Ownership reads for the store (unit-testable with a fake). */
+fun interface OwnershipSource {
+    suspend fun ownership(): Result<Ownership>
+}
+
 data class MarketState(
     val query: String = "",
     val filters: MarketFilters = MarketFilters(),
@@ -121,11 +148,29 @@ data class MarketState(
     val page: Int = 0,
     val hasMore: Boolean = true,
     val loading: Boolean = false,
-    val error: String? = null,
+    val error: UiText? = null,
     val offline: Boolean = false,
+    /** Server total of the current search (`meta.total`); null until the first page arrived. */
+    val total: Int? = null,
+    /** What the Parent already owns; null until known (then nothing is hidden). */
+    val ownership: Ownership? = null,
 ) {
+    /** The rows shown: loaded materials minus the owned ones (TT-030). */
+    val visibleItems: List<Material> get() = visibleStoreItems(items, ownership)
+    /** Loaded materials hidden because they are owned. */
+    val hiddenOwned: Int get() = items.size - visibleItems.size
+    /** Nothing at all matches (server list empty). */
     val isEmpty: Boolean get() = items.isEmpty() && !loading && error == null && !hasMore
+    /** Everything that matches is already owned (friendly empty state with a link to Materi Saya). */
+    val allOwned: Boolean get() = items.isNotEmpty() && visibleItems.isEmpty() && !loading && error == null && !hasMore
     val hasCriteria: Boolean get() = query.isNotBlank() || filters.activeCount > 0
+    /** Count line: the server total when nothing is hidden, the exact visible count once every page is loaded. */
+    val countText: UiText?
+        get() = when {
+            hiddenOwned == 0 -> materialCountText(total)
+            !hasMore -> materialCountText(visibleItems.size)
+            else -> materialCountText(total?.let { (it - hiddenOwned).coerceAtLeast(visibleItems.size) } ?: visibleItems.size)
+        }
 }
 
 /** Narrow port so the ViewModel is unit-testable without Retrofit. */
@@ -142,8 +187,12 @@ class CatalogMarketplaceSource(private val repo: CatalogRepository) : Marketplac
     )
 }
 
-class MarketplaceViewModel(private val source: MarketplaceSource) : ViewModel() {
-    constructor(repo: CatalogRepository) : this(CatalogMarketplaceSource(repo))
+class MarketplaceViewModel(
+    private val source: MarketplaceSource,
+    /** TT-030: owned materials are hidden from the store; null = nothing is hidden. */
+    private val ownershipSource: OwnershipSource? = null,
+) : ViewModel() {
+    constructor(repo: CatalogRepository, ownership: OwnershipSource? = null) : this(CatalogMarketplaceSource(repo), ownership)
 
     private val _state = MutableStateFlow(MarketState())
     val state: StateFlow<MarketState> = _state
@@ -157,9 +206,33 @@ class MarketplaceViewModel(private val source: MarketplaceSource) : ViewModel() 
     /** Bumped on every reset; a page response from an older generation is dropped instead of appended. */
     private var generation = 0
 
+    private var ownershipJob: Job? = null
+
     init {
         loadCategories()
+        refreshOwnership()
         refresh()
+    }
+
+    /**
+     * Re-reads what the Parent owns (store opened, back from a checkout or a detail). A failed read keeps the last
+     * known ownership; it never hides more than the server reported.
+     */
+    fun refreshOwnership() {
+        val src = ownershipSource ?: return
+        if (ownershipJob?.isActive == true) return
+        ownershipJob = viewModelScope.launch {
+            src.ownership().onSuccess { o ->
+                _state.update { it.copy(ownership = o) }
+                fillIfAllHidden()
+            }
+        }
+    }
+
+    /** When every loaded row is owned but more pages exist, load the next one so the list is not blank. */
+    private fun fillIfAllHidden() {
+        val s = _state.value
+        if (s.items.isNotEmpty() && s.visibleItems.isEmpty() && s.hasMore && !s.loading && s.error == null) loadMore()
     }
 
     fun loadCategories() {
@@ -204,6 +277,18 @@ class MarketplaceViewModel(private val source: MarketplaceSource) : ViewModel() 
         refresh()
     }
 
+    /** Category chip (Design A, A-06): applied at once, one request. Null = all categories. */
+    fun setCategory(id: String?) = applyFilters(_state.value.filters.copy(categoryId = id))
+
+    /** Sort menu (A-06): applied at once, one request. */
+    fun setSort(value: String) = applyFilters(_state.value.filters.copy(sort = value))
+
+    private fun applyFilters(next: MarketFilters) {
+        if (next == _state.value.filters) return
+        _state.update { it.copy(filters = next) }
+        refresh()
+    }
+
     /** "Reset filter" (empty state): clears search and all filters. */
     fun resetAll() {
         val s = _state.value
@@ -223,7 +308,7 @@ class MarketplaceViewModel(private val source: MarketplaceSource) : ViewModel() 
     }
 
     private suspend fun refreshNow() {
-        _state.update { it.copy(items = emptyList(), page = 0, hasMore = true, error = null) }
+        _state.update { it.copy(items = emptyList(), page = 0, hasMore = true, error = null, total = null) }
         loadPage(generation)
     }
 
@@ -243,8 +328,11 @@ class MarketplaceViewModel(private val source: MarketplaceSource) : ViewModel() 
         result.fold(
             onSuccess = { p ->
                 _state.update {
-                    it.copy(items = it.items + p.items, page = p.page, hasMore = p.hasMore && p.items.isNotEmpty(), loading = false, offline = false)
+                    it.copy(items = it.items + p.items, page = p.page, hasMore = p.hasMore && p.items.isNotEmpty(), loading = false, offline = false, total = p.total)
                 }
+                // Owned rows are hidden: keep loading while a whole page was hidden and more exist.
+                val now = _state.value
+                if (now.visibleItems.isEmpty() && now.hasMore && gen == generation) loadPage(gen)
             },
             onFailure = { e -> _state.update { it.copy(loading = false, error = e.userMessage, offline = e is AppError.Offline) } },
         )

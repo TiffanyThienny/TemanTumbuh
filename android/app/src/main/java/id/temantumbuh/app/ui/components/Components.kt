@@ -1,5 +1,6 @@
 package id.temantumbuh.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
@@ -39,10 +40,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import id.temantumbuh.app.R
-import id.temantumbuh.app.domain.model.SIMULATION_BADGE
+
 import id.temantumbuh.app.domain.model.SIMULATION_DISCLAIMER
 import id.temantumbuh.app.ui.common.UiState
 import id.temantumbuh.app.ui.theme.TtBorderWidth
@@ -53,8 +55,10 @@ import id.temantumbuh.app.ui.theme.TtSize
 import id.temantumbuh.app.ui.theme.TtSpacing
 import id.temantumbuh.app.ui.theme.TtTheme
 
-/** Accessible label of the simulation badge (design-system section 5). */
-const val SIMULATION_BADGE_A11Y = "Simulasi AI, mode demo. Hasil ini adalah simulasi, bukan prediksi AI sungguhan."
+import androidx.compose.ui.res.stringResource
+import id.temantumbuh.app.ui.common.UiText
+import id.temantumbuh.app.ui.common.asString
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,7 +69,7 @@ fun TtTopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable R
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) },
         navigationIcon = {
             if (onBack != null) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali") }
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
             }
         },
         actions = actions,
@@ -80,7 +84,8 @@ fun TtTopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable R
 
 @Composable
 fun LoadingView(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().semantics { contentDescription = "Memuat" }, contentAlignment = Alignment.Center) {
+    val loading = stringResource(R.string.a11y_loading)
+    Box(modifier.fillMaxSize().semantics { contentDescription = loading }, contentAlignment = Alignment.Center) {
         CircularProgressIndicator()
     }
 }
@@ -96,21 +101,21 @@ fun ErrorView(message: String, offline: Boolean, onRetry: () -> Unit, modifier: 
         Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(TtIconSize.xl))
         Spacer(Modifier.height(TtSpacing.s3))
         Text(
-            if (offline) "Tidak ada koneksi internet" else "Gagal memuat data",
+            stringResource(if (offline) R.string.error_offline else R.string.error_load_title),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
         Spacer(Modifier.height(TtSpacing.s1))
         Text(
-            if (offline) "Periksa koneksi internet kamu, lalu coba lagi." else message,
+            if (offline) stringResource(R.string.error_offline_hint) else message,
             style = MaterialTheme.typography.bodyLarge,
             color = TtTheme.colors.mutedText,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         Spacer(Modifier.height(TtSpacing.s4))
-        TtPrimaryButton("Coba Lagi", onClick = onRetry, leadingIcon = Icons.Filled.Refresh)
+        TtPrimaryButton(stringResource(R.string.action_retry), onClick = onRetry, leadingIcon = Icons.Filled.Refresh)
     }
 }
 
@@ -126,14 +131,20 @@ fun EmptyView(
     modifier: Modifier = Modifier,
     description: String? = null,
     icon: ImageVector = Icons.Filled.Info,
+    /** Optional drawn illustration shown instead of [icon] (Design A empty states). */
+    illustration: (@Composable () -> Unit)? = null,
 ) {
     Column(
-        modifier.fillMaxWidth().padding(TtSpacing.s8),
+        modifier.fillMaxWidth().padding(horizontal = TtSpacing.s6, vertical = TtSpacing.s10),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, contentDescription = null, tint = TtTheme.colors.mutedText, modifier = Modifier.size(TtIconSize.xl))
+        if (illustration != null) illustration()
+        else Icon(icon, contentDescription = null, tint = TtTheme.colors.mutedText, modifier = Modifier.size(TtIconSize.xl))
         Spacer(Modifier.height(TtSpacing.s3))
-        Text(message, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(
+            message, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+            textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() },
+        )
         if (description != null) {
             Spacer(Modifier.height(TtSpacing.s1))
             Text(description, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = TtTheme.colors.mutedText)
@@ -152,7 +163,7 @@ fun OfflineBanner() {
             Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(TtIconSize.md))
             Spacer(Modifier.width(TtSpacing.s2))
             Text(
-                "Kamu sedang offline. Menampilkan data tersimpan.",
+                stringResource(R.string.offline_banner),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
@@ -170,7 +181,7 @@ fun <T> StateContent(
 ) {
     when (state) {
         UiState.Loading -> LoadingView(modifier)
-        is UiState.Error -> ErrorView(state.message, state.offline, onRetry, modifier)
+        is UiState.Error -> ErrorView(state.message.asString(), state.offline, onRetry, modifier)
         is UiState.Success -> Column(modifier) {
             if (state.offline) OfflineBanner()
             content(state.data)
@@ -185,9 +196,10 @@ fun <T> StateContent(
 @Composable
 fun SimulationBadge(modifier: Modifier = Modifier, large: Boolean = false) {
     val c = TtTheme.colors
+    val a11y = stringResource(R.string.sim_badge_a11y)
     Row(
         modifier
-            .clearAndSetSemantics { contentDescription = SIMULATION_BADGE_A11Y }
+            .clearAndSetSemantics { contentDescription = a11y }
             .background(c.simulationContainer, TtPillShape)
             .drawBehind {
                 val stroke = TtBorderWidth.simulation.toPx()
@@ -206,7 +218,7 @@ fun SimulationBadge(modifier: Modifier = Modifier, large: Boolean = false) {
         Icon(painterResource(R.drawable.ic_tt_science), contentDescription = null, tint = c.onSimulation, modifier = Modifier.size(TtIconSize.sm))
         Spacer(Modifier.width(TtSpacing.s1))
         Text(
-            SIMULATION_BADGE,
+            stringResource(R.string.sim_badge),
             color = c.onSimulation,
             style = if (large) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
         )
@@ -263,44 +275,56 @@ fun TtBadge(text: String, tone: BadgeTone = BadgeTone.NEUTRAL, modifier: Modifie
     }
 }
 
-fun statusLabel(status: String): String = when (status) {
-    "PENDING" -> "Menunggu"
-    "PAID" -> "Lunas"
-    "FAILED" -> "Gagal"
-    "EXPIRED" -> "Kedaluwarsa"
-    "CANCELLED" -> "Dibatalkan"
-    "REFUNDED" -> "Dikembalikan"
-    "ACTIVE" -> "Aktif"
-    "PENDING_PAYMENT" -> "Menunggu Pembayaran"
-    "WAITING_CONFIRMATION" -> "Menunggu Konfirmasi"
-    "CONFIRMED" -> "Terkonfirmasi"
-    "REJECTED" -> "Ditolak"
-    "COMPLETED" -> "Selesai"
-    "NO_SHOW" -> "Tidak Hadir"
-    else -> status
+/** Label of a server status (order, payment, booking, subscription); an unknown status is shown as is. */
+fun statusText(status: String): UiText = when (status) {
+    "PENDING" -> UiText.res(R.string.status_pending)
+    "PAID" -> UiText.res(R.string.status_paid)
+    "FAILED" -> UiText.res(R.string.status_failed)
+    "EXPIRED" -> UiText.res(R.string.status_expired)
+    "CANCELLED" -> UiText.res(R.string.status_cancelled)
+    "REFUNDED" -> UiText.res(R.string.status_refunded)
+    "ACTIVE" -> UiText.res(R.string.status_active)
+    "PENDING_PAYMENT" -> UiText.res(R.string.status_pending_payment)
+    "WAITING_CONFIRMATION" -> UiText.res(R.string.status_waiting_confirmation)
+    "CONFIRMED" -> UiText.res(R.string.status_confirmed)
+    "REJECTED" -> UiText.res(R.string.status_rejected)
+    "COMPLETED" -> UiText.res(R.string.status_completed)
+    "NO_SHOW" -> UiText.res(R.string.status_no_show)
+    else -> UiText.raw(status)
 }
+
+@Composable
+fun statusLabel(status: String): String = statusText(status).asString()
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.titleLarge, modifier = modifier.padding(vertical = TtSpacing.s2).semantics { heading() })
 }
 
-/** Card: surface, radius lg, elevation 1, padding 16. Clickable cards are one touch target. */
+/**
+ * Card (Design A "Warm Nature Minimalist", TT-027): surface, radius lg (16), 1dp hairline outline, no
+ * shadow, padding 16. Clickable cards are one touch target.
+ */
 @Composable
 fun TtCard(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surface, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val shape = MaterialTheme.shapes.large
     val colors = CardDefaults.cardColors(containerColor = color)
-    val elevation = CardDefaults.cardElevation(defaultElevation = TtElevation.level1, pressedElevation = TtElevation.level1)
+    val elevation = CardDefaults.cardElevation(defaultElevation = TtElevation.level0, pressedElevation = TtElevation.level0)
+    val border = BorderStroke(TtBorderWidth.hairline, MaterialTheme.colorScheme.outlineVariant)
     if (onClick != null) {
-        Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, elevation = elevation) {
+        Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, elevation = elevation, border = border) {
             Column(Modifier.padding(TtSpacing.cardPadding), content = content)
         }
     } else {
-        Card(modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, elevation = elevation) {
+        Card(modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, elevation = elevation, border = border) {
             Column(Modifier.padding(TtSpacing.cardPadding), content = content)
         }
     }
 }
+
+/** [ErrorBanner] for a message produced outside the UI (ViewModel, error mapping). */
+@Composable
+fun ErrorBanner(message: UiText, onDismiss: (() -> Unit)? = null) = ErrorBanner(message.asString(), onDismiss)
 
 /** Form-level or inline error message (assertive live region, icon + text). */
 @Composable
@@ -316,7 +340,7 @@ fun ErrorBanner(message: String, onDismiss: (() -> Unit)? = null) {
             Spacer(Modifier.width(TtSpacing.s2))
             Text(message, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Assertive })
             if (onDismiss != null) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Clear, contentDescription = "Tutup pesan") }
+                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.a11y_close_message)) }
             }
         }
     }
@@ -347,6 +371,7 @@ fun TtBanner(
         BadgeTone.INFO -> c.infoContainer to c.onInfoContainer
         BadgeTone.NEUTRAL -> c.neutralContainer to MaterialTheme.colorScheme.onSurface
     }
+    val processing = stringResource(R.string.a11y_processing)
     Surface(color = bg, contentColor = fg, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
         Row(
             Modifier.padding(start = TtSpacing.s3, top = TtSpacing.s3, bottom = TtSpacing.s3, end = if (actionLabel != null) TtSpacing.s1 else TtSpacing.s3),
@@ -358,7 +383,7 @@ fun TtBanner(
             if (actionLabel != null && onAction != null) {
                 TextButton(
                     onClick = { if (!actionLoading) onAction() },
-                    modifier = Modifier.heightIn(min = TtSize.minTouch).semantics { if (actionLoading) stateDescription = "Memproses" },
+                    modifier = Modifier.heightIn(min = TtSize.minTouch).semantics { if (actionLoading) stateDescription = processing },
                     colors = ButtonDefaults.textButtonColors(contentColor = fg),
                 ) {
                     if (actionLoading) CircularProgressIndicator(Modifier.size(TtIconSize.md), strokeWidth = TtBorderWidth.strong, color = fg)
@@ -375,13 +400,14 @@ fun TtBanner(
  */
 @Composable
 fun SimulationBadgeButton(onClick: () -> Unit, modifier: Modifier = Modifier, large: Boolean = false) {
+    val a11y = stringResource(R.string.sim_badge_button_a11y)
     Row(
         modifier
             .heightIn(min = TtSize.minTouch)
             .clip(TtPillShape)
-            .clickable(role = Role.Button, onClickLabel = "Lihat penjelasan simulasi", onClick = onClick)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.sim_badge_click_label), onClick = onClick)
             // clickable (above) keeps its click action and role; only the badge's inner semantics are replaced.
-            .clearAndSetSemantics { contentDescription = "$SIMULATION_BADGE_A11Y Ketuk untuk penjelasan." }
+            .clearAndSetSemantics { contentDescription = a11y }
             .padding(vertical = TtSpacing.s1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -395,23 +421,29 @@ fun SimulationBadgeButton(onClick: () -> Unit, modifier: Modifier = Modifier, la
 @Composable
 fun SimulationInfoSheet(onDismiss: () -> Unit, disclaimer: String = SIMULATION_DISCLAIMER) {
     TtBottomSheet(
-        title = "Tentang Mode Demo",
+        title = stringResource(R.string.sim_info_title),
         onDismiss = onDismiss,
-        footer = { TtPrimaryButton("Saya mengerti", onClick = onDismiss, modifier = Modifier.fillMaxWidth()) },
+        footer = { TtPrimaryButton(stringResource(R.string.action_understood), onClick = onDismiss, modifier = Modifier.fillMaxWidth()) },
     ) {
         SimulationBadge(large = true)
         Spacer(Modifier.height(TtSpacing.s3))
-        Text(simulationDisclaimerText(disclaimer), style = MaterialTheme.typography.titleMedium)
+        Text(simulationDisclaimerText(disclaimer).asString(), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(TtSpacing.s3))
-        SimulationInfoPoint("Belum ada AI sungguhan. Aplikasi tidak memakai model, dataset, atau layanan AI.")
-        SimulationInfoPoint("Kamera hanya menampilkan pratinjau. Tidak ada gambar yang dianalisis, disimpan, atau dikirim.")
-        SimulationInfoPoint("Ayah/Bunda memilih jawabannya sendiri, lalu aplikasi menampilkan materi belajar yang cocok.")
+        SimulationInfoPoint(stringResource(R.string.sim_info_point_no_ai))
+        SimulationInfoPoint(stringResource(R.string.sim_info_point_camera))
+        SimulationInfoPoint(stringResource(R.string.sim_info_point_parent))
         Spacer(Modifier.height(TtSpacing.s2))
     }
 }
 
-/** The required disclaimer is always shown, even when the server sends an empty text (pure, unit-tested). */
-fun simulationDisclaimerText(serverText: String?): String = serverText?.takeIf { it.isNotBlank() } ?: SIMULATION_DISCLAIMER
+/**
+ * The required disclaimer is always shown, even when the server sends an empty text (pure, unit-tested).
+ * The standard (Indonesian) server text is shown in the app language; any other server text as is.
+ */
+fun simulationDisclaimerText(serverText: String?): UiText {
+    val text = serverText?.trim()
+    return if (text.isNullOrEmpty() || text == SIMULATION_DISCLAIMER) UiText.res(R.string.sim_disclaimer) else UiText.raw(text)
+}
 
 @Composable
 private fun SimulationInfoPoint(text: String) {
@@ -457,16 +489,12 @@ fun TtListRow(
 @Composable
 fun TtListGroup(title: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth()) {
-        if (title != null) {
-            Text(
-                title, style = MaterialTheme.typography.titleSmall, color = TtTheme.colors.mutedText,
-                modifier = Modifier.padding(start = TtSpacing.s1, bottom = TtSpacing.s2).semantics { heading() },
-            )
-        }
+        if (title != null) TtSectionLabel(title, Modifier.padding(start = TtSpacing.s1, bottom = TtSpacing.s2))
         Card(
             shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = TtElevation.level1),
+            elevation = CardDefaults.cardElevation(defaultElevation = TtElevation.level0),
+            border = BorderStroke(TtBorderWidth.hairline, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) { Column(content = content) }
     }

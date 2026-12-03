@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/mail"
 	"os"
 	"strconv"
 	"strings"
@@ -33,6 +34,14 @@ type Config struct {
 
 	FCMCredentialsFile string
 	FCMProjectID       string
+
+	// SMTP mailer (TT-034). Email is configured only when SMTPHost is set; then SMTPPort and SMTPFrom
+	// are required. Port 465 uses implicit TLS, any other port requires STARTTLS.
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUsername string
+	SMTPPassword string
+	SMTPFrom     string
 
 	// BFFSharedSecret authenticates X-TT-Client-IP sent by the Next.js BFF (rate limiting only).
 	BFFSharedSecret string
@@ -94,6 +103,10 @@ func Load() (*Config, error) {
 		FCMCredentialsFile:      getenv("FCM_CREDENTIALS_FILE", ""),
 		FCMProjectID:            getenv("FCM_PROJECT_ID", ""),
 		BFFSharedSecret:         getenv("BFF_SHARED_SECRET", ""),
+		SMTPHost:                getenv("SMTP_HOST", ""),
+		SMTPUsername:            getenv("SMTP_USERNAME", ""),
+		SMTPPassword:            os.Getenv("SMTP_PASSWORD"), // not trimmed: a password may contain spaces
+		SMTPFrom:                getenv("SMTP_FROM", ""),
 		WorkersEnabled:          getbool("WORKERS_ENABLED", true),
 	}
 	for _, o := range strings.Split(getenv("CORS_ORIGINS", "http://localhost:3000"), ",") {
@@ -128,10 +141,46 @@ func Load() (*Config, error) {
 	if c.PaymentExpiryMinutes < 5 || c.PaymentExpiryMinutes > 1440 {
 		errs = append(errs, fmt.Errorf("PAYMENT_EXPIRY_MINUTES must be 5..1440"))
 	}
+	errs = append(errs, c.loadSMTP()...)
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
 	return c, nil
+}
+
+// loadSMTP parses SMTP_PORT and validates the SMTP settings. Error messages never contain values.
+func (c *Config) loadSMTP() []error {
+	portRaw := getenv("SMTP_PORT", "")
+	if c.SMTPHost == "" {
+		// Email not configured: the other SMTP_* variables are ignored.
+		c.SMTPPort, c.SMTPUsername, c.SMTPPassword, c.SMTPFrom = 0, "", "", ""
+		return nil
+	}
+	var errs []error
+	if strings.ContainsAny(c.SMTPHost, " /:\r\n") {
+		errs = append(errs, errors.New("SMTP_HOST must be a host name without scheme or port"))
+	}
+	if portRaw == "" {
+		errs = append(errs, errors.New("SMTP_PORT is required when SMTP_HOST is set"))
+	} else if p, err := strconv.Atoi(portRaw); err != nil || p < 1 || p > 65535 {
+		errs = append(errs, errors.New("SMTP_PORT must be a port number (587 for STARTTLS, 465 for TLS)"))
+	} else {
+		c.SMTPPort = p
+	}
+	if c.SMTPFrom == "" {
+		errs = append(errs, errors.New("SMTP_FROM is required when SMTP_HOST is set"))
+	} else if _, err := mail.ParseAddress(c.SMTPFrom); err != nil || strings.ContainsAny(c.SMTPFrom, "\r\n") {
+		errs = append(errs, errors.New("SMTP_FROM must be an email address, optionally with a display name"))
+	}
+	if (c.SMTPUsername == "") != (c.SMTPPassword == "") {
+		errs = append(errs, errors.New("SMTP_USERNAME and SMTP_PASSWORD must be set together"))
+	}
+	return errs
+}
+
+// EmailConfigured reports whether an SMTP provider is configured.
+func (c *Config) EmailConfigured() bool {
+	return c.SMTPHost != "" && c.SMTPPort > 0 && c.SMTPFrom != ""
 }
 
 func (c *Config) MidtransConfigured() bool {

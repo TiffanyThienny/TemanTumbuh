@@ -367,7 +367,7 @@ func TestSeedDemoRegistrationDuringSeed(t *testing.T) {
 			regWG.Add(1)
 			go func() {
 				defer regWG.Done()
-				req := httptest.NewRequest("POST", "/api/v1/auth/register/parent", strings.NewReader(`{"name":"Ortu Daftar","email":"`+c.email+`","password":"secret123"}`))
+				req := httptest.NewRequest("POST", "/api/v1/auth/register/parent", strings.NewReader(`{"name":"Ortu Daftar","email":"`+c.email+`","password":"`+testPassword+`"}`))
 				req.Header.Set("Content-Type", "application/json")
 				req.RemoteAddr = "10.99.0.1:1234"
 				w := httptest.NewRecorder()

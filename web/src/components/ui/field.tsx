@@ -91,7 +91,21 @@ export function TextField({ label, hint, error, success, required, className, hi
 }
 
 /** Password input with a show/hide toggle. Hidden by default; the toggle is a labelled pressed-state button. */
-export function PasswordField({ label, hint, error, success, required, className, hideLabel, ...rest }: Common & Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+/**
+ * `aria-describedby` passed in is merged after the field's own error/hint ids (e.g. a password
+ * checklist rendered outside the field).
+ */
+export function PasswordField({
+  label,
+  hint,
+  error,
+  success,
+  required,
+  className,
+  hideLabel,
+  "aria-describedby": extraDescribedBy,
+  ...rest
+}: Common & Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
   const [show, setShow] = useState(false);
   return (
     <FieldShell label={label} hint={hint} error={error} success={success} required={required} className={className} hideLabel={hideLabel}>
@@ -100,7 +114,7 @@ export function PasswordField({ label, hint, error, success, required, className
           <input
             id={id}
             type={show ? "text" : "password"}
-            aria-describedby={describedBy}
+            aria-describedby={[describedBy, extraDescribedBy].filter(Boolean).join(" ") || undefined}
             aria-invalid={invalid || undefined}
             aria-required={required || undefined}
             autoCapitalize="none"

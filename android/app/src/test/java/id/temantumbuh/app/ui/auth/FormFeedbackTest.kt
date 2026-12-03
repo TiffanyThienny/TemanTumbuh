@@ -1,13 +1,14 @@
 package id.temantumbuh.app.ui.auth
 
 import org.junit.Assert.assertEquals
+import id.temantumbuh.app.inId
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FormFeedbackTest {
-    private val invalid = AuthValidation.email("bukan-email")
+    private val invalid = AuthValidation.email("bukan-email")?.inId
 
     @Test
     fun `no error before interaction`() {
@@ -21,16 +22,16 @@ class FormFeedbackTest {
         val fb = FormFeedback().blurred("email")
         assertEquals(invalid, fb.errorFor("email", "bukan-email", invalid))
         // Re-validated on change: a valid value clears the error immediately.
-        assertNull(fb.errorFor("email", "ibu@example.com", AuthValidation.email("ibu@example.com")))
+        assertNull(fb.errorFor("email", "ibu@example.com", AuthValidation.email("ibu@example.com")?.inId))
         // Other fields stay quiet.
-        assertNull(fb.errorFor("name", "", AuthValidation.name("")))
+        assertNull(fb.errorFor("name", "", AuthValidation.name("")?.inId))
     }
 
     @Test
     fun `submit shows every field`() {
         val fb = FormFeedback().submitAttempted()
         assertTrue(fb.isShown("name"))
-        assertEquals(AuthValidation.name(""), fb.errorFor("name", "", AuthValidation.name("")))
+        assertEquals(AuthValidation.name("")?.inId, fb.errorFor("name", "", AuthValidation.name("")?.inId))
     }
 
     @Test
@@ -43,7 +44,7 @@ class FormFeedbackTest {
     @Test
     fun `local error wins over server error`() {
         val fb = FormFeedback().withServerErrors(mapOf("email" to "Email sudah terdaftar"), mapOf("email" to "x"))
-        assertEquals(AuthValidation.email("x"), fb.errorFor("email", "x", AuthValidation.email("x")))
+        assertEquals(AuthValidation.email("x")?.inId, fb.errorFor("email", "x", AuthValidation.email("x")?.inId))
     }
 
     @Test
@@ -62,11 +63,11 @@ class FormFeedbackTest {
 
     @Test
     fun `screen helpers`() {
-        assertEquals("Kata sandi wajib diisi", loginPasswordError(""))
-        assertNull(loginPasswordError("a"))
-        assertEquals("Konfirmasi kata sandi tidak sama", confirmError("abc12345", "abc1234"))
-        assertNull(confirmError("abc12345", "abc12345"))
-        assertEquals("Setujui syarat dan ketentuan", termsError(false))
-        assertNull(termsError(true))
+        assertEquals("Kata sandi wajib diisi", loginPasswordError("")?.inId)
+        assertNull(loginPasswordError("a")?.inId)
+        assertEquals("Konfirmasi kata sandi tidak sama", confirmError("abc12345", "abc1234")?.inId)
+        assertNull(confirmError("abc12345", "abc12345")?.inId)
+        assertEquals("Setujui syarat dan ketentuan", termsError(false)?.inId)
+        assertNull(termsError(true)?.inId)
     }
 }

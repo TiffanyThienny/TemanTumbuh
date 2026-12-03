@@ -324,6 +324,8 @@ func (s *Server) learningErr(c *gin.Context, err error) {
 func (s *Server) createSession(c *gin.Context) {
 	var req struct {
 		CategoryCode string `json:"category_code" binding:"required,oneof=NUMBER LETTER VOCABULARY OBJECT GESTURE"`
+		// ChildID optionally links the session to one of the Parent's child profiles (ADR 0007 O8, ADR 0018).
+		ChildID string `json:"child_id" binding:"omitempty,uuid"`
 	}
 	if err := httpx.Bind(c, &req); err != nil {
 		httpx.Fail(c, err)
@@ -332,9 +334,41 @@ func (s *Server) createSession(c *gin.Context) {
 	if !s.requireLearning(c) {
 		return
 	}
-	sess, err := s.Learning.CreateSession(c.Request.Context(), me(c).ID.String(), req.CategoryCode)
+	ctx := c.Request.Context()
+	parentID := me(c).ID
+	if req.ChildID == "" {
+		sess, err := s.Learning.CreateSession(ctx, parentID.String(), req.CategoryCode, "")
+		if err != nil {
+			s.learningErr(c, err)
+			return
+		}
+		httpx.Created(c, sess)
+		return
+	}
+	childID := uuid.MustParse(req.ChildID) // validated by the uuid binding above
+	var sess *learning.Session
+	var storeErr error
+	// The child row is held FOR SHARE while the session is created, so a concurrent DELETE of the
+	// profile (which takes FOR UPDATE and then deletes the child's sessions) cannot miss this session.
+	err := s.DB.Tx(ctx, func(tx pgx.Tx) error {
+		st, err := loadChild(ctx, tx, parentID, childID, "FOR SHARE")
+		if err != nil {
+			return err
+		}
+		if st == nil {
+			return errChildNotFound
+		}
+		sctx, cancel := context.WithTimeout(ctx, learningStoreTimeout)
+		defer cancel()
+		sess, storeErr = s.Learning.CreateSession(sctx, parentID.String(), req.CategoryCode, childID.String())
+		return storeErr
+	})
+	if storeErr != nil {
+		s.learningErr(c, storeErr)
+		return
+	}
 	if err != nil {
-		s.learningErr(c, err)
+		httpx.Fail(c, err)
 		return
 	}
 	httpx.Created(c, sess)

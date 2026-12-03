@@ -117,5 +117,12 @@ func run(log *slog.Logger) error {
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return httpSrv.Shutdown(shutdown)
+	err = httpSrv.Shutdown(shutdown)
+	// Drain in-flight verification emails (TT-034 review L-2), at most 10 s and within the same budget.
+	mailCtx, mailCancel := context.WithTimeout(shutdown, 10*time.Second)
+	defer mailCancel()
+	if !srv.WaitMail(mailCtx) {
+		log.Warn("shutdown: verification emails still in flight were abandoned")
+	}
+	return err
 }

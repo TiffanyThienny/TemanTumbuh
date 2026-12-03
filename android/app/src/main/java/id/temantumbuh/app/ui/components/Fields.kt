@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
@@ -23,7 +24,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -35,6 +40,7 @@ import id.temantumbuh.app.ui.theme.TtIconSize
 import id.temantumbuh.app.ui.theme.TtSize
 import id.temantumbuh.app.ui.theme.TtSpacing
 import id.temantumbuh.app.ui.theme.TtTheme
+import androidx.compose.ui.res.stringResource
 
 // Inputs (design-system section 4): label always visible (never placeholder-only), required marker
 // "*" read as "(wajib)", error = isError + icon + message + semantics error, helper in mutedText.
@@ -60,7 +66,8 @@ fun ttFieldColors() = OutlinedTextFieldDefaults.colors(
 @Composable
 private fun FieldLabel(label: String, required: Boolean) {
     if (required) {
-        Text("$label *", modifier = Modifier.semantics { contentDescription = "$label (wajib)" })
+        val a11y = stringResource(R.string.field_required_a11y, label)
+        Text("$label *", modifier = Modifier.semantics { contentDescription = a11y })
     } else {
         Text(label)
     }
@@ -159,7 +166,7 @@ fun TtPasswordField(
             IconButton(onClick = { visible = !visible }) {
                 Icon(
                     painterResource(if (visible) R.drawable.ic_tt_visibility_off else R.drawable.ic_tt_visibility),
-                    contentDescription = if (visible) "Sembunyikan kata sandi" else "Tampilkan kata sandi",
+                    contentDescription = stringResource(if (visible) R.string.password_hide else R.string.password_show),
                 )
             }
         },
@@ -181,7 +188,7 @@ fun TtSearchField(
         keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() }),
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = if (value.isNotEmpty()) ({
-            IconButton(onClick = { onValueChange("") }) { Icon(Icons.Filled.Clear, contentDescription = "Hapus pencarian") }
+            IconButton(onClick = { onValueChange("") }) { Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.search_clear)) }
         }) else null,
     )
 }
@@ -227,7 +234,77 @@ fun <T> TtDropdownField(
                 DropdownMenuItem(
                     text = { Text(o.label) },
                     onClick = { onSelect(o.value); expanded = false },
-                    trailingIcon = if (o.value == selected) ({ Icon(Icons.Filled.Check, contentDescription = "Dipilih") }) else null,
+                    trailingIcon = if (o.value == selected) ({ Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.a11y_selected)) }) else null,
+                    modifier = Modifier.heightIn(min = TtSize.minTouch),
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Multi-select dropdown (TT-033): a read-only field showing [summary] (or [placeholder] when empty); the menu lists
+ * one checkbox row per option (the menu stays open while toggling) and an optional extra row ([extraLabel], e.g.
+ * "Lainnya…") that closes the menu and calls [onExtra]. Rows are >= 48dp and announce their checked state.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TtMultiSelectField(
+    label: String,
+    options: List<TtOption<String>>,
+    isSelected: (String) -> Boolean,
+    onToggle: (String) -> Unit,
+    summary: String,
+    modifier: Modifier = Modifier,
+    /** Full spoken value (all selected items), when [summary] is shortened ("Angka, Huruf +2"). */
+    summaryA11y: String? = null,
+    placeholder: String = "",
+    extraLabel: String? = null,
+    extraEnabled: Boolean = true,
+    onExtra: () -> Unit = {},
+    error: String? = null,
+    helper: String? = null,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
+        OutlinedTextField(
+            value = summary, onValueChange = {}, readOnly = true, singleLine = true,
+            label = { FieldLabel(label, required = false) },
+            placeholder = if (placeholder.isNotEmpty()) ({ Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) }) else null,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            isError = error != null,
+            supportingText = if (error != null || helper != null) ({ SupportingText(error, helper) }) else null,
+            shape = MaterialTheme.shapes.medium,
+            colors = ttFieldColors(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = TtSize.inputHeight)
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .semantics {
+                    if (summaryA11y != null) stateDescription = summaryA11y
+                    if (error != null) error(error)
+                },
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { o ->
+                val checked = isSelected(o.value)
+                DropdownMenuItem(
+                    text = { Text(o.label) },
+                    onClick = { onToggle(o.value) },
+                    leadingIcon = { Checkbox(checked = checked, onCheckedChange = null) },
+                    modifier = Modifier.heightIn(min = TtSize.minTouch).semantics {
+                        role = Role.Checkbox
+                        toggleableState = ToggleableState(checked)
+                    },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                )
+            }
+            if (extraLabel != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                DropdownMenuItem(
+                    text = { Text(extraLabel) },
+                    onClick = { expanded = false; onExtra() },
+                    enabled = extraEnabled,
+                    leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
                     modifier = Modifier.heightIn(min = TtSize.minTouch),
                     contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
                 )
@@ -244,7 +321,7 @@ fun <T> TtSearchablePickerField(
     selected: T?,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    searchLabel: String = "Cari",
+    searchLabel: String = stringResource(R.string.search_label),
     error: String? = null,
     required: Boolean = false,
 ) {
@@ -264,7 +341,7 @@ fun <T> TtSearchablePickerField(
         Row(Modifier.padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s2), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (required) "$label *" else label, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
-                Text(selectedLabel ?: "Pilih", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(selectedLabel ?: stringResource(R.string.picker_choose), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
         }
@@ -290,7 +367,7 @@ fun <T> TtSearchablePickerSheet(
         TtSearchField(query, { query = it }, searchLabel)
         Spacer(Modifier.height(TtSpacing.s2))
         if (shown.isEmpty()) {
-            Text("Tidak ada pilihan yang cocok.", color = TtTheme.colors.mutedText, modifier = Modifier.padding(vertical = TtSpacing.s4))
+            Text(stringResource(R.string.picker_no_match), color = TtTheme.colors.mutedText, modifier = Modifier.padding(vertical = TtSpacing.s4))
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = TtSize.formMaxWidth)) {
             items(shown, key = { it.label }) { o ->

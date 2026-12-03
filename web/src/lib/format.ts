@@ -82,6 +82,20 @@ export function jakartaDateString(d: Date = new Date()): string {
 }
 
 /**
+ * Booking limit (TT-032, `docs/api/api.md` "Booking limit"): the Asia/Jakarta date of `now` plus
+ * one calendar month, clamped to the last day of that month (Jan 31 → Feb 28/29). UX only; the
+ * backend decides and answers 422 `BOOKING_TOO_FAR`.
+ */
+export function bookingMaxDate(now: Date = new Date()): string {
+  const [y, m, d] = jakartaDateString(now).split("-").map(Number) as [number, number, number];
+  const ty = m === 12 ? y + 1 : y;
+  const tm = m === 12 ? 1 : m + 1; // 1-based
+  const lastDay = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
+  const day = Math.min(d, lastDay);
+  return `${ty}-${String(tm).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/**
  * Converts a `datetime-local` value (interpreted as Asia/Jakarta, UTC+7, no DST)
  * into an RFC 3339 UTC string.
  */

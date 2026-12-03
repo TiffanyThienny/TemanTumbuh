@@ -1,6 +1,7 @@
 package id.temantumbuh.app.ui
 
 import id.temantumbuh.app.domain.model.Notification
+import id.temantumbuh.app.inId
 import id.temantumbuh.app.domain.model.Plan
 import id.temantumbuh.app.domain.model.SIMULATION_DISCLAIMER
 import id.temantumbuh.app.ui.account.currentPasswordError
@@ -56,61 +57,61 @@ class PresentationLogicTest {
 
     @Test
     fun `ratings are spoken as text and never invented`() {
-        assertEquals("Rating 4 dari 5", ratingDescription(4))
-        assertEquals("Rating 5 dari 5", ratingDescription(9))
-        assertEquals("Belum ada ulasan", ratingSummary(0.0, 0))
-        assertEquals("4,5 (12 ulasan)", ratingSummary(4.5, 12))
+        assertEquals("Rating 4 dari 5", ratingDescription(4).inId)
+        assertEquals("Rating 5 dari 5", ratingDescription(9).inId)
+        assertEquals("Belum ada ulasan", ratingSummary(0.0, 0).inId)
+        assertEquals("4,5 (12 ulasan)", ratingSummary(4.5, 12).inId)
     }
 
     @Test
     fun `simulation disclaimer is always present`() {
-        assertEquals(SIMULATION_DISCLAIMER, simulationDisclaimerText(""))
-        assertEquals(SIMULATION_DISCLAIMER, simulationDisclaimerText(null))
-        assertEquals("Teks server", simulationDisclaimerText("Teks server"))
+        assertEquals(SIMULATION_DISCLAIMER, simulationDisclaimerText("").inId)
+        assertEquals(SIMULATION_DISCLAIMER, simulationDisclaimerText(null).inId)
+        assertEquals("Teks server", simulationDisclaimerText("Teks server").inId)
     }
 
     @Test
     fun `unread notification is announced in words`() {
         val now = Instant.parse("2026-11-21T10:00:00Z")
         val n = Notification(id = "n1", title = "Pembayaran berhasil", createdAt = "2026-11-21T09:58:00Z")
-        assertEquals("Belum dibaca. Pembayaran berhasil. 2 menit lalu", notificationA11y(n, now))
-        assertEquals("Pembayaran berhasil. 2 menit lalu", notificationA11y(n.copy(readAt = "2026-11-21T09:59:00Z"), now))
+        assertEquals("Belum dibaca. Pembayaran berhasil. 2 menit lalu", notificationA11y(n, now).inId)
+        assertEquals("Pembayaran berhasil. 2 menit lalu", notificationA11y(n.copy(readAt = "2026-11-21T09:59:00Z"), now).inId)
     }
 
     @Test
     fun `learning copy addresses the parent`() {
-        assertTrue(parentHint("NUMBER").contains("si kecil"))
-        assertTrue(parentHint("UNKNOWN").isNotBlank())
+        assertTrue(parentHint("NUMBER").inId.contains("si kecil"))
+        assertTrue(parentHint("UNKNOWN").inId.isNotBlank())
         assertEquals("123", categoryGlyph("NUMBER"))
-        assertEquals("3 dari 10", progressText(2, 10))
-        assertEquals("0 dari 0", progressText(0, 0))
+        assertEquals("3 dari 10", progressText(2, 10).inId)
+        assertEquals("0 dari 0", progressText(0, 0).inId)
         assertEquals(0.3f, progressFraction(2, 10), 0.0001f)
         assertEquals(0f, progressFraction(0, 0), 0f)
-        assertEquals("Ganti ke English", languageToggleLabel("id"))
+        assertEquals("Ganti ke English", languageToggleLabel("id").inId)
     }
 
     @Test
     fun `home greeting and full failure`() {
-        assertEquals("Rina", greetingName("Rina Putri"))
-        assertEquals("Ayah/Bunda", greetingName(null))
-        assertEquals("Ayah/Bunda", greetingName("  "))
+        assertEquals("Rina", greetingName("Rina Putri").inId)
+        assertEquals("Ayah/Bunda", greetingName(null).inId)
+        assertEquals("Ayah/Bunda", greetingName("  ").inId)
         assertTrue(HomeState(loading = false, failedSections = HOME_SECTIONS).allFailed)
         assertFalse(HomeState(loading = false, failedSections = 2).allFailed)
     }
 
     @Test
     fun `commerce labels use server values`() {
-        assertEquals("Rp 49.000 / 30 hari", planPriceLabel(Plan(id = "p", name = "Bulanan", price = 49_000, durationDays = 30)))
-        assertEquals("Paket langganan", checkoutTypeLabel("SUBSCRIPTION"))
-        assertEquals("Materi", checkoutTypeLabel("MATERIAL"))
+        assertEquals("Rp 49.000 / 30 hari", planPriceLabel(Plan(id = "p", name = "Bulanan", price = 49_000, durationDays = 30)).inId)
+        assertEquals("Paket langganan", checkoutTypeLabel("SUBSCRIPTION").inId)
+        assertEquals("Materi", checkoutTypeLabel("MATERIAL").inId)
     }
 
     @Test
     fun `password form validation`() {
-        assertEquals("Kata sandi saat ini wajib diisi", currentPasswordError(""))
-        assertNull(currentPasswordError("x"))
-        assertNull(repeatPasswordError("abc12345", "abc12345"))
-        assertEquals("Konfirmasi kata sandi tidak sama", repeatPasswordError("abc12345", "abc"))
+        assertEquals("Kata sandi saat ini wajib diisi", currentPasswordError("")?.inId)
+        assertNull(currentPasswordError("x")?.inId)
+        assertNull(repeatPasswordError("abc12345", "abc12345")?.inId)
+        assertEquals("Konfirmasi kata sandi tidak sama", repeatPasswordError("abc12345", "abc")?.inId)
     }
 
     @Test

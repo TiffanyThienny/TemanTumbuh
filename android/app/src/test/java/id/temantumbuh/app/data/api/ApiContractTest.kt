@@ -85,6 +85,25 @@ class ApiContractTest {
         assertEquals("/api/v1/auth/login", taken().path)
     }
 
+    /** TT-034: 201 `{user, verification_required, email_sent}` without tokens (built from docs/api/api.md). */
+    @Test
+    fun `register parent payload has no tokens`() = runBlocking {
+        enqueue("register_parent", 201)
+        val p = api<AuthApi>().registerParent(
+            id.temantumbuh.app.domain.model.RegisterParentRequest("Ibu Ani", "ibu.ani@example.com", "Rahasia#2026", "+6281234567890", "id"),
+        ).data
+        assertTrue(p.verificationRequired)
+        assertTrue(p.emailSent)
+        assertNull(p.tokens)
+        assertEquals("PARENT", p.user.role)
+        assertEquals("+6281234567890", p.user.phone)
+        val r = taken()
+        assertEquals("/api/v1/auth/register/parent", r.path)
+        val body = bodyJson(r)
+        assertEquals("id", body["language"]!!.toString().trim('"'))
+        assertEquals("+6281234567890", body["phone"]!!.toString().trim('"'))
+    }
+
     @Test
     fun `me and patch me`() = runBlocking {
         enqueue("me"); enqueue("me_patch")

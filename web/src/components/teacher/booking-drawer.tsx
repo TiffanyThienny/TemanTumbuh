@@ -2,27 +2,25 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { teacherApi } from "@/lib/api/teacher";
-import { errorMessage } from "@/lib/api/errors";
+import { ApiError, errorMessage } from "@/lib/api/errors";
 import type { Booking } from "@/lib/api/types";
 import { teacherBookingActions } from "@/lib/material-actions";
-import { acceptBookingSchema } from "@/lib/validation/forms";
-import { safeParseForm, serverFieldErrors, type FieldErrors } from "@/lib/validation/util";
-import { formatDateTime, formatIDR, jakartaLocalToUtcIso } from "@/lib/format";
+import { serverFieldErrors, type FieldErrors } from "@/lib/validation/util";
+import { bookingMaxDate, formatDate, formatDateTime, formatIDR, jakartaDateString, jakartaLocalToUtcIso } from "@/lib/format";
 import { Dialog, useConfirm } from "@/components/ui/dialog";
-import { Button, buttonClasses } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
 import { DefinitionList } from "@/components/ui/layout";
 import { TextArea, TextField } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
-import { NewTabHint } from "@/components/ui/sr-only";
+import { consultationSessionHref } from "./consultation-session-links";
 
-type Sub = "accept" | "reschedule" | "complete" | null;
+type Sub = "reschedule" | "complete" | null;
 
 export function BookingDetailDialog({ booking, onClose, onChanged }: { booking: Booking; onClose: () => void; onChanged: () => void }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [sub, setSub] = useState<Sub>(null);
-  const [meetingUrl, setMeetingUrl] = useState(booking.meeting_url ?? "");
   const [startLocal, setStartLocal] = useState("");
   const [notes, setNotes] = useState(booking.teacher_notes ?? "");
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -60,33 +58,38 @@ export function BookingDetailDialog({ booking, onClose, onChanged }: { booking: 
       onChanged();
       onClose();
     } catch (e) {
-      setErrors(serverFieldErrors(e) ?? { form: errorMessage(e) });
+      // BOOKING_TOO_FAR carries `details.max_date`, not a field error: show its message on the date field.
+      if (e instanceof ApiError && e.code === "BOOKING_TOO_FAR") setErrors({ start_at: errorMessage(e) });
+      else setErrors(serverFieldErrors(e) ?? { form: errorMessage(e) });
     } finally {
       setBusy(null);
     }
   };
 
-  const accept = () => {
-    const r = safeParseForm(acceptBookingSchema, { meeting_url: meetingUrl });
-    if (!r.ok) return setErrors(r.errors);
-    void run("accept", () => teacherApi.acceptBooking(booking.id, r.data.meeting_url), "Konsultasi dikonfirmasi.");
-  };
+  // ADR 0019: accepting no longer asks for a meeting link; the session runs in the in-app chat.
+  const accept = () =>
+    confirm.open({
+      title: "Terima konsultasi ini?",
+      description: "Sesi konsultasi berlangsung lewat chat di TemanTumbuh. Kamu bisa memulainya 10 menit sebelum jadwal.",
+      confirmLabel: "Terima",
+      onConfirm: async () => {
+        await teacherApi.acceptBooking(booking.id);
+        toast.success("Konsultasi dikonfirmasi.");
+        onChanged();
+        onClose();
+      },
+    });
   const reschedule = () => {
     const iso = jakartaLocalToUtcIso(startLocal);
     if (!iso) return setErrors({ start_at: "Pilih tanggal dan jam baru." });
     if (new Date(iso).getTime() <= Date.now()) return setErrors({ start_at: "Jadwal baru harus di masa depan." });
+    const maxDate = bookingMaxDate();
+    if (startLocal.slice(0, 10) > maxDate)
+      return setErrors({ start_at: `Jadwal hanya bisa diatur paling lambat 1 bulan ke depan (sampai ${formatDate(maxDate)}).` });
     void run("reschedule", () => teacherApi.rescheduleBooking(booking.id, iso), "Jadwal konsultasi diubah.");
   };
 
-  const saveNotes = () => {
-    const body: { meeting_url?: string; teacher_notes?: string } = { teacher_notes: notes };
-    if (meetingUrl && meetingUrl !== booking.meeting_url) {
-      const r = safeParseForm(acceptBookingSchema, { meeting_url: meetingUrl });
-      if (!r.ok) return setErrors(r.errors);
-      body.meeting_url = r.data.meeting_url;
-    }
-    void run("notes", () => teacherApi.patchBooking(booking.id, body), "Catatan disimpan.");
-  };
+  const saveNotes = () => void run("notes", () => teacherApi.patchBooking(booking.id, { teacher_notes: notes }), "Catatan disimpan.");
 
   const moreId = useId();
   const hasSecondary = a.canReject || a.canCancel || a.canReschedule || booking.status === "CONFIRMED";
@@ -102,13 +105,12 @@ export function BookingDetailDialog({ booking, onClose, onChanged }: { booking: 
           <Button variant="ghost" onClick={onClose}>
             Tutup
           </Button>
-          {booking.status === "CONFIRMED" && booking.meeting_url ? (
-            <a href={booking.meeting_url} target="_blank" rel="noopener noreferrer" className={buttonClasses("primary")}>
-              Mulai
-              <NewTabHint />
-            </a>
+          {booking.status === "CONFIRMED" ? (
+            <LinkButton href={consultationSessionHref(booking.id)} icon="chat">
+              Buka sesi konsultasi
+            </LinkButton>
           ) : null}
-          {a.canAccept ? <Button onClick={() => openSub("accept")}>Terima</Button> : null}
+          {a.canAccept ? <Button onClick={accept}>Terima</Button> : null}
         </>
       }
     >
@@ -125,17 +127,7 @@ export function BookingDetailDialog({ booking, onClose, onChanged }: { booking: 
             { label: "Orang tua", value: booking.parent.name },
             { label: "Jadwal", value: `${formatDateTime(booking.start_at)} – ${formatDateTime(booking.end_at)}` },
             { label: "Topik", value: booking.topic_note || "–" },
-            {
-              label: "Tautan pertemuan",
-              value: booking.meeting_url ? (
-                <a href={booking.meeting_url} target="_blank" rel="noopener noreferrer" className="tt-link">
-                  {booking.meeting_url}
-                  <NewTabHint />
-                </a>
-              ) : (
-                "–"
-              ),
-            },
+            ...(booking.status === "CONFIRMED" ? [{ label: "Sesi", value: "Chat di TemanTumbuh (mulai 10 menit sebelum jadwal)" }] : []),
             ...(booking.cancel_reason ? [{ label: "Alasan batal", value: booking.cancel_reason }] : []),
             ...(booking.review ? [{ label: "Ulasan", value: `${booking.review.rating}/5 · ${booking.review.comment ?? ""}` }] : []),
           ]}
@@ -228,23 +220,19 @@ export function BookingDetailDialog({ booking, onClose, onChanged }: { booking: 
           </section>
         ) : null}
 
-        {sub === "accept" ? (
-          <div ref={subForm} className="rounded-md border border-border p-3">
-            <TextField label="Tautan pertemuan (https)" required type="url" value={meetingUrl} error={errors.meeting_url} placeholder="https://meet.example.com/..." onChange={(e) => setMeetingUrl(e.target.value)} />
-            <div className="mt-3 flex justify-end gap-2">
-              <Button variant="secondary" onClick={closeSub}>
-                Batal
-              </Button>
-              <Button loading={busy === "accept"} onClick={accept}>
-                Konfirmasi
-              </Button>
-            </div>
-          </div>
-        ) : null}
-
         {sub === "reschedule" ? (
           <div ref={subForm} className="rounded-md border border-border p-3">
-            <TextField label="Jadwal baru (WIB)" required type="datetime-local" value={startLocal} error={errors.start_at} onChange={(e) => setStartLocal(e.target.value)} hint="Waktu Asia/Jakarta." />
+            <TextField
+              label="Jadwal baru (WIB)"
+              required
+              type="datetime-local"
+              value={startLocal}
+              min={`${jakartaDateString()}T00:00`}
+              max={`${bookingMaxDate()}T23:59`}
+              error={errors.start_at}
+              onChange={(e) => setStartLocal(e.target.value)}
+              hint={`Waktu Asia/Jakarta. Paling lambat ${formatDate(bookingMaxDate())}.`}
+            />
             <div className="mt-3 flex justify-end gap-2">
               <Button variant="secondary" onClick={closeSub}>
                 Batal
@@ -273,9 +261,6 @@ export function BookingDetailDialog({ booking, onClose, onChanged }: { booking: 
         {a.canEditNotes && sub === null ? (
           <div className="rounded-md border border-border p-3">
             <TextArea label="Catatan guru" value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} hint="Catatan hanya berisi informasi yang diberikan orang tua." />
-            {booking.status !== "COMPLETED" ? (
-              <TextField className="mt-3" label="Tautan pertemuan" type="url" value={meetingUrl} error={errors.meeting_url} onChange={(e) => setMeetingUrl(e.target.value)} />
-            ) : null}
             <div className="mt-3 flex justify-end">
               <Button size="sm" variant="secondary" loading={busy === "notes"} onClick={saveNotes}>
                 Simpan Catatan

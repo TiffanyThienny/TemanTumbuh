@@ -6,6 +6,8 @@ import id.temantumbuh.app.data.api.apiCall
 import id.temantumbuh.app.domain.model.SimulationConfig
 import id.temantumbuh.app.domain.model.SimulationRequest
 import id.temantumbuh.app.domain.model.SimulationResult
+import id.temantumbuh.app.R
+import id.temantumbuh.app.ui.common.UiText
 
 /*
  * AI is simulation-only in this phase. No camera frames are analysed, stored, or uploaded.
@@ -60,7 +62,7 @@ private suspend fun callServer(label: String, call: suspend () -> SimulationResu
     val result = apiCall(call)
     result.onSuccess { r ->
         // Defensive: never present a non-simulated result as such in this phase.
-        if (r.mode != "SIMULATED") return RecognitionOutcome.Failed(AppError.Api(200, "UNEXPECTED_MODE", "Mode hasil tidak dikenali"))
+        if (r.mode != "SIMULATED") return RecognitionOutcome.Failed(AppError.Api(200, "UNEXPECTED_MODE", "Mode hasil tidak dikenali", text = UiText.res(R.string.sim_error_unexpected_mode)))
         return RecognitionOutcome.Simulated(r)
     }
     val error = result.exceptionOrNull() as AppError

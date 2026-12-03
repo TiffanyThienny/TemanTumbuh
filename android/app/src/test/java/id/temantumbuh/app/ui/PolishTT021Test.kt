@@ -1,6 +1,7 @@
 package id.temantumbuh.app.ui
 
 import id.temantumbuh.app.data.api.AppError
+import id.temantumbuh.app.inId
 import id.temantumbuh.app.data.api.SimulationApi
 import id.temantumbuh.app.domain.model.Booking
 import id.temantumbuh.app.domain.model.Envelope
@@ -93,11 +94,11 @@ class PolishTT021Test {
 
     @Test
     fun `home cards do not claim no subscription or first session when the request failed`() {
-        assertEquals("Ayo mulai belajar pertama bersama si kecil", continueLearningTitle(false, false))
-        assertEquals("Lanjutkan belajar", continueLearningTitle(true, true))
-        assertFalse(continueLearningTitle(false, true).contains("pertama"))
-        assertTrue(homeSubscriptionText(false).startsWith("Belum berlangganan"))
-        assertFalse(homeSubscriptionText(true).contains("Belum berlangganan"))
+        assertEquals("Ayo mulai belajar pertama bersama si kecil", continueLearningTitle(false, false).inId)
+        assertEquals("Lanjutkan belajar", continueLearningTitle(true, true).inId)
+        assertFalse(continueLearningTitle(false, true).inId.contains("pertama"))
+        assertTrue(homeSubscriptionText(false).inId.startsWith("Belum berlangganan"))
+        assertFalse(homeSubscriptionText(true).inId.contains("Belum berlangganan"))
     }
 
     // ------------------------------------------------------------ TA-10 notification preferences race
@@ -190,7 +191,7 @@ class PolishTT021Test {
         vm.clearMessage()
         src.cancelGate!!.complete(Unit)
         advanceUntilIdle()
-        assertEquals("Alasan tidak valid", vm.message.value!!.text)
+        assertEquals("Alasan tidak valid", vm.message.value!!.text.inId)
     }
 
     // ------------------------------------------------------------ TA-09 simulation "Selesai" double tap

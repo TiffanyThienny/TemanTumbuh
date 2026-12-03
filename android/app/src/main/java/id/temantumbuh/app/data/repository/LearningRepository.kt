@@ -33,8 +33,9 @@ class LearningRepository(private val api: LearningApi, private val dao: Learning
             cached = { dao.contents(categoryCode).map { it.toModel() } },
         )
 
-    suspend fun startSession(categoryCode: String): Result<LearningSession> =
-        apiCall { api.startSession(StartSessionRequest(categoryCode)).data }
+    /** [childId] (ADR 0018) is validated by the server: owner only (404 otherwise; never locked since TT-033). */
+    suspend fun startSession(categoryCode: String, childId: String? = null): Result<LearningSession> =
+        apiCall { api.startSession(StartSessionRequest(categoryCode, childId)).data }
 
     suspend fun sendEvent(sessionId: String, type: String, contentId: String?, categoryCode: String?): Result<Unit> =
         apiCall { api.sendEvent(sessionId, SessionEventRequest(type, contentId, categoryCode)).requireSuccess() }
@@ -43,6 +44,23 @@ class LearningRepository(private val api: LearningApi, private val dao: Learning
         apiCall { api.completeSession(sessionId).data }
 
     suspend fun sessions(): Result<List<LearningSession>> = apiCall { api.sessions().data }
+
+    /**
+     * Every own session, newest first (TT-030 full history): reads pages of [pageSize] until a short page or
+     * `meta.total`, at most [maxPages] pages. The server has no filter parameters; filtering is client-side.
+     */
+    suspend fun allSessions(pageSize: Int = 50, maxPages: Int = 5): Result<List<LearningSession>> = apiCall {
+        val out = mutableListOf<LearningSession>()
+        var page = 1
+        while (page <= maxPages) {
+            val env = api.sessions(page, pageSize)
+            out += env.data
+            val total = env.meta?.total
+            if (env.data.size < pageSize || (total != null && total > 0 && out.size >= total)) break
+            page++
+        }
+        out.distinctBy { it.id }
+    }
 
     suspend fun session(id: String): Result<LearningSession> = apiCall { api.session(id).data }
 

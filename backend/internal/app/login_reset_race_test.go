@@ -115,7 +115,7 @@ func TestLoginResetAdminSequential(t *testing.T) {
 	// Parent and Teacher logins and refreshes are unaffected by the new locking.
 	for _, role := range []string{"PARENT", "TEACHER"} {
 		a := e.register(role)
-		r := e.must(loginAs(e, a.Email, "secret123"), 200)
+		r := e.must(loginAs(e, a.Email, testPassword), 200)
 		_, refresh := tokensOf(r)
 		e.must(e.do("POST", "/auth/refresh", "", map[string]any{"refresh_token": refresh}), 200)
 		e.must(e.do("POST", "/auth/refresh", "", map[string]any{"refresh_token": a.Refresh}), 200)

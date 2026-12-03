@@ -17,8 +17,17 @@ import retrofit2.http.Query
  */
 
 interface AuthApi {
+    /** 201 `{user, verification_required: true}` without tokens (TT-034); 503 `EMAIL_NOT_CONFIGURED`. */
     @POST("auth/register/parent")
-    suspend fun registerParent(@Body body: RegisterParentRequest): Envelope<AuthPayload>
+    suspend fun registerParent(@Body body: RegisterParentRequest): Envelope<RegisterPayload>
+
+    /** 200 `{user, tokens}`; 422 `INVALID_CODE` (`details.attempts_left`), 410 `CODE_EXPIRED`. */
+    @POST("auth/verify-email")
+    suspend fun verifyEmail(@Body body: VerifyEmailRequest): Envelope<AuthPayload>
+
+    /** Always 202 `{accepted, resend_after_seconds}` (no account enumeration); 503 `EMAIL_NOT_CONFIGURED`. */
+    @POST("auth/verify-email/resend")
+    suspend fun resendVerification(@Body body: ResendVerificationRequest): Envelope<ResendPayload>
 
     @POST("auth/login")
     suspend fun login(@Body body: LoginRequest): Envelope<AuthPayload>
@@ -36,6 +45,24 @@ interface AccountApi {
 
     @POST("me/password")
     suspend fun changePassword(@Body body: ChangePasswordRequest): Response<Unit>
+}
+
+/** Child learning profiles (ADR 0007, ADR 0018 amended in TT-033). Adding any profile needs an active subscription. */
+interface ChildApi {
+    @GET("me/children")
+    suspend fun list(): Envelope<List<ChildProfileDto>>
+
+    /** 201; 402 `CHILD_LIMIT_REACHED` (no ACTIVE subscription, limit 0), 422 `CHILD_AGE_OUT_OF_RANGE` / `VALIDATION_ERROR`. */
+    @POST("me/children")
+    suspend fun create(@Body body: ChildProfileRequest): Envelope<ChildProfileDto>
+
+    /** 200; profiles stay editable after the subscription ends (ADR 0018 amended). */
+    @PATCH("me/children/{id}")
+    suspend fun update(@Path("id") id: String, @Body body: ChildProfileRequest): Envelope<ChildProfileDto>
+
+    /** 204. */
+    @DELETE("me/children/{id}")
+    suspend fun delete(@Path("id") id: String): Response<Unit>
 }
 
 interface LearningApi {
@@ -173,6 +200,42 @@ interface ConsultationApi {
     @POST("bookings/{id}/review")
     /** Returns the updated Booking (with `review` filled), not a Review. */
     suspend fun review(@Path("id") id: String, @Body body: ReviewRequest): Envelope<Booking>
+}
+
+/**
+ * In-app consultation chat sessions (TT-031, ADR 0019; docs/api/api.md "Consultation sessions"). The backend
+ * enforces every rule (participant, CONFIRMED, window, expiry); 409 `BOOKING_NOT_CONFIRMED`,
+ * `SESSION_WINDOW_CLOSED`, `SESSION_ENDED`.
+ */
+interface ConsultationSessionApi {
+    /** 201 new session, 200 the existing ACTIVE one (join). Raw [Response] so the caller can tell them apart. */
+    @POST("bookings/{id}/sessions")
+    suspend fun start(@Path("id") bookingId: String): Response<Envelope<ConsultationSession>>
+
+    /** Newest first, at most 100; plain array without `meta`. */
+    @GET("bookings/{id}/sessions")
+    suspend fun sessions(@Path("id") bookingId: String): Envelope<List<ConsultationSession>>
+
+    @GET("consultation-sessions/{id}")
+    suspend fun session(@Path("id") sessionId: String): Envelope<ConsultationSession>
+
+    @POST("consultation-sessions/{id}/heartbeat")
+    suspend fun heartbeat(@Path("id") sessionId: String): Envelope<ConsultationSession>
+
+    /** Idempotent: an ended session is returned unchanged. */
+    @POST("consultation-sessions/{id}/end")
+    suspend fun end(@Path("id") sessionId: String, @Body body: EndSessionRequest): Envelope<ConsultationSession>
+
+    /** Ascending `seq`, `seq > after_seq`; readable after the end. */
+    @GET("consultation-sessions/{id}/messages")
+    suspend fun messages(
+        @Path("id") sessionId: String,
+        @Query("after_seq") afterSeq: Long = 0,
+        @Query("limit") limit: Int = 100,
+    ): Envelope<List<ConsultationMessage>>
+
+    @POST("consultation-sessions/{id}/messages")
+    suspend fun send(@Path("id") sessionId: String, @Body body: SendMessageRequest): Envelope<ConsultationMessage>
 }
 
 interface NotificationApi {

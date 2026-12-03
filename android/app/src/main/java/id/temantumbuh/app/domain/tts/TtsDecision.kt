@@ -1,5 +1,8 @@
 package id.temantumbuh.app.domain.tts
 
+import id.temantumbuh.app.R
+import id.temantumbuh.app.ui.common.UiText
+
 /** Result of TTS engine setup that the UI reacts to. */
 sealed interface TtsAvailability {
     data object Initializing : TtsAvailability
@@ -21,7 +24,27 @@ object TtsCodes {
     const val LANG_COUNTRY_VAR_AVAILABLE = 2
 }
 
+/** What the "Putar suara" button shows (TT-032; TT-033 removed the mute state with the mute toggle). */
+enum class PlayButtonState {
+    /** Speech works: the button plays the current word. */
+    READY,
+    /** No engine or no voice (yet): the button is disabled; the card text is the fallback. */
+    UNAVAILABLE,
+}
+
 object TtsDecision {
+    /** Speech rate of every utterance (TT-033: the speed toggle was removed; 1.0 is the engine default). */
+    const val SPEECH_RATE = 1.0f
+
+    /** Speech is possible only once the engine and the voice are ready. */
+    fun canSpeak(availability: TtsAvailability): Boolean = availability == TtsAvailability.Ready
+
+    /** A new card speaks its word by itself (auto-play on card change). */
+    fun autoPlay(availability: TtsAvailability): Boolean = canSpeak(availability)
+
+    fun playButton(availability: TtsAvailability): PlayButtonState =
+        if (availability == TtsAvailability.Ready) PlayButtonState.READY else PlayButtonState.UNAVAILABLE
+
     /**
      * @param initStatus value passed to OnInitListener
      * @param setLanguageResult result of setLanguage(), or null if not attempted
@@ -35,11 +58,11 @@ object TtsDecision {
         else -> TtsAvailability.EngineUnavailable
     }
 
-    fun notice(a: TtsAvailability): String? = when (a) {
+    fun notice(a: TtsAvailability): UiText? = when (a) {
         is TtsAvailability.LanguageUnavailable ->
-            if (a.missingData) "Suara untuk bahasa ini belum terpasang. Teks tetap bisa dibaca bersama."
-            else "Perangkat belum mendukung suara untuk bahasa ini. Teks tetap bisa dibaca bersama."
-        TtsAvailability.EngineUnavailable -> "Suara tidak tersedia di perangkat ini. Mode teks saja."
+            if (a.missingData) UiText.res(R.string.tts_missing_data)
+            else UiText.res(R.string.tts_not_supported)
+        TtsAvailability.EngineUnavailable -> UiText.res(R.string.tts_engine_unavailable)
         else -> null
     }
 }

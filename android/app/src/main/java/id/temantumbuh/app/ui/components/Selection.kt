@@ -19,7 +19,9 @@ import id.temantumbuh.app.ui.theme.TtBorderWidth
 import id.temantumbuh.app.ui.theme.TtIconSize
 import id.temantumbuh.app.ui.theme.TtSize
 import id.temantumbuh.app.ui.theme.TtSpacing
-import id.temantumbuh.app.ui.theme.TtTheme
+import id.temantumbuh.app.ui.theme.TtTheme
+import androidx.compose.ui.res.stringResource
+import id.temantumbuh.app.R
 
 // Checkbox / radio / switch rows: the whole row is one >= 48dp target (label included); the inner
 // control has no own click handler so TalkBack reads one element with its state.
@@ -168,12 +170,13 @@ fun TtChoiceChip(label: String, selected: Boolean, onClick: () -> Unit, modifier
 /** Removable active-filter chip: label + close icon; TalkBack hears "Hapus filter {label}". */
 @Composable
 fun TtRemovableChip(label: String, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    val a11y = stringResource(R.string.filter_remove_a11y, label)
     InputChip(
         selected = true,
         onClick = onRemove,
         label = { Text(label, style = MaterialTheme.typography.labelLarge) },
         trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(TtIconSize.md)) },
-        modifier = modifier.heightIn(min = TtSize.minTouch).semantics { contentDescription = "Hapus filter $label" },
+        modifier = modifier.heightIn(min = TtSize.minTouch).semantics { contentDescription = a11y },
         shape = MaterialTheme.shapes.medium,
         colors = InputChipDefaults.inputChipColors(
             selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,

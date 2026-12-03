@@ -140,9 +140,24 @@ func realMigration(t *testing.T, name string) []byte {
 	return b
 }
 
-// migrationsWith returns the real 0001 plus extra test-only migrations.
+// embeddedVersions lists the real embedded migration versions (0001_init, 0002_child_profiles, ...).
+func embeddedVersions(t *testing.T) []string {
+	t.Helper()
+	v, err := platform.EmbeddedVersions(migrations.FS)
+	if err != nil || len(v) == 0 {
+		t.Fatalf("embedded versions: %v %v", v, err)
+	}
+	return v
+}
+
+// migrationsWith returns every real embedded up migration plus extra test-only migrations.
+// Test-only versions use 9001+ so they always sort after the real ones.
 func migrationsWith(t *testing.T, extra map[string]string) fstest.MapFS {
-	m := fstest.MapFS{"0001_init.up.sql": {Data: realMigration(t, "0001_init.up.sql")}}
+	t.Helper()
+	m := fstest.MapFS{}
+	for _, v := range embeddedVersions(t) {
+		m[v+".up.sql"] = &fstest.MapFile{Data: realMigration(t, v+".up.sql")}
+	}
 	for k, v := range extra {
 		m[k] = &fstest.MapFile{Data: []byte(v)}
 	}
@@ -188,7 +203,7 @@ func mustExec(t *testing.T, db *platform.DB, sql string, args ...any) {
 	}
 }
 
-// G13 + G17: a brand-new database is NEW, the check creates nothing, and the real 0001 then gives MANAGED.
+// G13 + G17: a brand-new database is NEW, the check creates nothing, and the real migrations then give MANAGED.
 func TestMigrationStatusNewThenManaged(t *testing.T) {
 	_, url := newTestDatabase(t, "UTF8")
 	db := openTestDatabase(t, url)
@@ -198,7 +213,7 @@ func TestMigrationStatusNewThenManaged(t *testing.T) {
 	if st.State != platform.StateNew || st.HasLedger || st.Data != platform.DataEmpty || !st.UTF8() {
 		t.Fatalf("new database: %+v", st)
 	}
-	if !reflect.DeepEqual(st.Pending, []string{"0001_init"}) || st.Server.Port != fmt.Sprint(testPGPort) {
+	if !reflect.DeepEqual(st.Pending, embeddedVersions(t)) || st.Server.Port != fmt.Sprint(testPGPort) {
 		t.Fatalf("pending/port: %+v", st)
 	}
 	if after := catalogSnapshot(t, db); after != before {
@@ -213,8 +228,8 @@ func TestMigrationStatusNewThenManaged(t *testing.T) {
 	}
 	before = catalogSnapshot(t, db)
 	st = mustStatus(t, db, migrations.FS)
-	if st.State != platform.StateManaged || !reflect.DeepEqual(st.Applied, []string{"0001_init"}) || len(st.Pending) != 0 {
-		t.Fatalf("after 0001: %+v", st)
+	if st.State != platform.StateManaged || !reflect.DeepEqual(st.Applied, embeddedVersions(t)) || len(st.Pending) != 0 {
+		t.Fatalf("after migrate: %+v", st)
 	}
 	if after := catalogSnapshot(t, db); after != before {
 		t.Fatal("status check changed the catalog of a MANAGED database")
@@ -257,24 +272,24 @@ func TestMigrationStatusPendingUnknownGap(t *testing.T) {
 	if _, err := db.Migrate(ctx, migrations.FS, testMigrateRequest(t, db)); err != nil {
 		t.Fatal(err)
 	}
-	withPending := migrationsWith(t, map[string]string{"0002_test.up.sql": `CREATE TABLE t_pending (x int)`})
+	withPending := migrationsWith(t, map[string]string{"9001_test.up.sql": `CREATE TABLE t_pending (x int)`})
 	st := mustStatus(t, db, withPending)
-	if st.State != platform.StateManagedPending || !reflect.DeepEqual(st.Pending, []string{"0002_test"}) {
+	if st.State != platform.StateManagedPending || !reflect.DeepEqual(st.Pending, []string{"9001_test"}) {
 		t.Fatalf("pending: %+v", st)
 	}
 	if platform.CheckServeSchema(st) == nil {
 		t.Fatal("MANAGED_PENDING must not be served")
 	}
 
-	// Gap: 0001 and 0003 applied, 0002 not.
-	mustExec(t, db, `INSERT INTO schema_migrations(version) VALUES ('0003_test')`)
-	gapFS := migrationsWith(t, map[string]string{"0002_test.up.sql": `SELECT 1`, "0003_test.up.sql": `SELECT 1`})
+	// Gap: every real migration and 9002 applied, 9001 not.
+	mustExec(t, db, `INSERT INTO schema_migrations(version) VALUES ('9002_test')`)
+	gapFS := migrationsWith(t, map[string]string{"9001_test.up.sql": `SELECT 1`, "9002_test.up.sql": `SELECT 1`})
 	if st := mustStatus(t, db, gapFS); st.State != platform.StateMismatch || !st.Gap {
 		t.Fatalf("gap: %+v", st)
 	}
-	// Unknown: the real embedded set does not know 0003_test.
+	// Unknown: the real embedded set does not know 9002_test.
 	st = mustStatus(t, db, migrations.FS)
-	if st.State != platform.StateMismatch || !reflect.DeepEqual(st.Unknown, []string{"0003_test"}) {
+	if st.State != platform.StateMismatch || !reflect.DeepEqual(st.Unknown, []string{"9002_test"}) {
 		t.Fatalf("unknown: %+v", st)
 	}
 	if platform.CheckServeSchema(st) == nil {

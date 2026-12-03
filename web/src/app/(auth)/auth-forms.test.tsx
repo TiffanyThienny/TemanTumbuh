@@ -133,4 +133,63 @@ describe("RegisterForm", () => {
     expect(registerErrorResult(409, { code: "EMAIL_TAKEN" })).toEqual({ fields: { email: "Email sudah terdaftar. Gunakan email lain atau masuk." }, form: null });
     expect(registerErrorResult(500, undefined).form).toMatch(/Layanan sedang tidak dapat diakses/);
   });
+
+  it("shows a live password checklist that follows the typed password and email (TT-034)", () => {
+    render(<RegisterForm />);
+    const list = screen.getByRole("list", { name: "Syarat kata sandi" });
+    const rule = (id: string) => list.querySelector(`[data-rule="${id}"]`)!;
+    expect(rule("length")).toHaveAttribute("data-ok", "false");
+    expect(rule("email")).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: "sari@contoh.id" } });
+    fireEvent.change(screen.getByLabelText(/^Kata sandi/), { target: { value: "Sari#12345" } });
+    for (const id of ["length", "lower", "upper", "digit", "symbol"]) expect(rule(id)).toHaveAttribute("data-ok", "true");
+    expect(rule("email")).toHaveAttribute("data-ok", "false");
+    expect(rule("email")).toHaveTextContent("belum terpenuhi");
+    const live = document.querySelector('[aria-live="polite"]')!;
+    expect(live).toHaveTextContent("5 dari 6 syarat kata sandi terpenuhi.");
+    fireEvent.change(screen.getByLabelText(/^Kata sandi/), { target: { value: "Guru#12345" } });
+    expect(live).toHaveTextContent("Semua syarat kata sandi terpenuhi.");
+  });
+
+  it("links the hint and the checklist to the password input (review L-6)", () => {
+    render(<RegisterForm />);
+    const pw = screen.getByLabelText(/^Kata sandi/);
+    const ids = (pw.getAttribute("aria-describedby") ?? "").split(" ");
+    expect(ids).toContain("password-rules");
+    expect(ids.length).toBeGreaterThanOrEqual(2); // the hint too
+    expect(pw).toHaveAccessibleDescription(/Minimal 10 karakter.*Syarat kata sandi.*Huruf kecil.*belum terpenuhi/);
+  });
+
+  it("shows the phone hint and validates an Indonesian mobile number", () => {
+    render(<RegisterForm />);
+    const phone = screen.getByLabelText(/^Nomor HP/);
+    expect(phone).toHaveAccessibleDescription(/081234567890/);
+    fireEvent.change(phone, { target: { value: "0215551234" } });
+    fireEvent.blur(phone);
+    expect(phone).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText(/Nomor HP belum valid/)).toBeInTheDocument();
+    fireEvent.change(phone, { target: { value: "0812 3456 7890" } });
+    expect(phone).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("shows the server's password and phone field errors after a 422", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(422, { error: { code: "VALIDATION_ERROR", message: "x", details: { password: "Kata sandi terlalu lemah.", phone: "Nomor HP tidak valid." } } }),
+      ),
+    );
+    render(<RegisterForm />);
+    fireEvent.change(screen.getByLabelText(/^Nama lengkap/), { target: { value: "Bu Sari" } });
+    fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: "sari@contoh.id" } });
+    fireEvent.change(screen.getByLabelText(/^Nomor HP/), { target: { value: "081234567890" } });
+    fireEvent.change(screen.getByLabelText(/^Kata sandi/), { target: { value: "Guru#12345" } });
+    fireEvent.change(screen.getByLabelText(/^Ulangi kata sandi/), { target: { value: "Guru#12345" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+    });
+    expect(screen.getByLabelText(/^Kata sandi/)).toHaveAccessibleDescription(/Kata sandi terlalu lemah/);
+    expect(screen.getByLabelText(/^Nomor HP/)).toHaveAccessibleDescription(/Nomor HP tidak valid/);
+  });
 });

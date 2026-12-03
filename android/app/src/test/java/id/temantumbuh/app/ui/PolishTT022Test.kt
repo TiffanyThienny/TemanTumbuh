@@ -1,6 +1,7 @@
 package id.temantumbuh.app.ui
 
 import android.content.ActivityNotFoundException
+import id.temantumbuh.app.inId
 import id.temantumbuh.app.domain.model.CreateOrderRequest
 import id.temantumbuh.app.domain.model.Order
 import id.temantumbuh.app.domain.model.Payment
@@ -48,7 +49,7 @@ class PolishTT022Test {
                 Routes.CONSULT to "Konsultasi",
                 Routes.ACCOUNT to "Akun",
             ),
-            bottomNavLabels(),
+            bottomNavLabels().map { (r, l) -> r to id.temantumbuh.app.ui.common.UiText.res(l).inId },
         )
     }
 
@@ -66,7 +67,7 @@ class PolishTT022Test {
 
     @Test
     fun `all bottom nav labels fit a 64dp item at the default font scale`() {
-        for ((_, label) in bottomNavLabels()) {
+        for (label in bottomNavLabels().map { id.temantumbuh.app.ui.common.UiText.res(it.second).inId }) {
             assertTrue("$label is too wide", estimatedLabelWidthDp(label, 1f) <= 64f + 2f)
         }
     }
@@ -124,7 +125,7 @@ class PolishTT022Test {
 
     @Test
     fun `no-browser copy does not claim an order status`() {
-        val lower = NO_APP_FOR_CHECKOUT.lowercase()
+        val lower = NO_APP_FOR_CHECKOUT.inId.lowercase()
         for (word in listOf("berhasil", "gagal", "lunas", "dibatalkan", "dibayar")) assertFalse(word, lower.contains(word))
     }
 

@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import id.temantumbuh.app.R
@@ -34,8 +36,10 @@ import id.temantumbuh.app.AppContainer
 import id.temantumbuh.app.domain.navigation.DeepLinkParser
 import id.temantumbuh.app.domain.navigation.Routes
 import id.temantumbuh.app.ui.account.*
+import id.temantumbuh.app.ui.auth.LegalScreen
 import id.temantumbuh.app.ui.auth.LoginScreen
 import id.temantumbuh.app.ui.auth.RegisterScreen
+import id.temantumbuh.app.ui.auth.VerifyEmailScreen
 import id.temantumbuh.app.ui.commerce.*
 import id.temantumbuh.app.ui.components.TtNavItem
 import id.temantumbuh.app.ui.theme.TtElevation
@@ -47,20 +51,22 @@ import id.temantumbuh.app.ui.notifications.NotificationsScreen
 import id.temantumbuh.app.ui.simulation.GestureSimulationScreen
 import id.temantumbuh.app.ui.simulation.ObjectSimulationScreen
 
+import androidx.compose.ui.res.stringResource
+
 /** Bottom-navigation destination; [iconRes] is a bundled Material icon when the core set has none. */
-private data class TopItem(val route: String, val label: String, val icon: ImageVector? = null, @DrawableRes val iconRes: Int? = null)
+private data class TopItem(val route: String, @StringRes val label: Int, val icon: ImageVector? = null, @DrawableRes val iconRes: Int? = null)
 
 private val topItems = listOf(
-    TopItem(Routes.HOME, "Beranda", icon = Icons.Filled.Home),
-    TopItem(Routes.LEARN, "Belajar", iconRes = R.drawable.ic_tt_school),
+    TopItem(Routes.HOME, R.string.nav_home, icon = Icons.Filled.Home),
+    TopItem(Routes.LEARN, R.string.nav_learn, iconRes = R.drawable.ic_tt_school),
     // TT-022 D-A: short nav label "Toko"; the screen title, route and API names stay "Marketplace".
-    TopItem(Routes.MARKETPLACE, "Toko", iconRes = R.drawable.ic_tt_store),
-    TopItem(Routes.CONSULT, "Konsultasi", iconRes = R.drawable.ic_tt_forum),
-    TopItem(Routes.ACCOUNT, "Akun", icon = Icons.Filled.AccountCircle),
+    TopItem(Routes.MARKETPLACE, R.string.nav_store, iconRes = R.drawable.ic_tt_store),
+    TopItem(Routes.CONSULT, R.string.nav_consult, iconRes = R.drawable.ic_tt_forum),
+    TopItem(Routes.ACCOUNT, R.string.nav_account, icon = Icons.Filled.AccountCircle),
 )
 
 /** Bottom-navigation (route, label) pairs in display order; exposed for unit tests. */
-internal fun bottomNavLabels(): List<Pair<String, String>> = topItems.map { it.route to it.label }
+internal fun bottomNavLabels(): List<Pair<String, Int>> = topItems.map { it.route to it.label }
 
 /**
  * @param pendingDeepLink raw `deep_link` from a push notification intent; consumed after login.
@@ -76,7 +82,10 @@ fun AppNavHost(container: AppContainer, pendingDeepLink: String?, onDeepLinkCons
     LaunchedEffect(Unit) {
         container.sessionExpired.collect {
             container.authRepository.setUser(null)
-            nav.navigate(Routes.LOGIN) { popUpTo(0) }
+            // Local demo data belongs to the signed-out account (ADR 0017); no-op outside demo mode.
+            runCatching { container.demoAccount.onSignedOut() }
+            nav.resetForAccountChange(Routes.LOGIN)
+            container.forgetAccountChoices()
         }
     }
     // Navigate to a notification deep link once logged in.
@@ -104,7 +113,7 @@ fun AppNavHost(container: AppContainer, pendingDeepLink: String?, onDeepLinkCons
                     topItems.forEach { item ->
                         val selected = currentRoute == item.route
                         TtNavItem(
-                            label = item.label,
+                            label = stringResource(item.label),
                             icon = item.icon ?: ImageVector.vectorResource(item.iconRes!!),
                             selected = selected,
                             // Re-selecting the current tab does nothing (no reload, no extra back-stack entry).
@@ -126,10 +135,28 @@ fun AppNavHost(container: AppContainer, pendingDeepLink: String?, onDeepLinkCons
     }
 }
 
-private fun NavHostController.navigateTop(route: String) = navigate(route) {
-    popUpTo(Routes.HOME) { saveState = true }
-    launchSingleTop = true
-    restoreState = true
+/**
+ * Login, logout and session expiry (TT-030 review M-1): navigate to [route] with an empty back stack and drop the
+ * saved tab back stacks (and their ViewModels), so no screen or state of the previous account can be restored by
+ * the bottom navigation's restoreState.
+ */
+private fun NavHostController.resetForAccountChange(route: String) {
+    navigate(route) { popUpTo(0) }
+    topItems.forEach { clearBackStack(it.route) }
+}
+
+/** Signed out (logout or session expiry): forget per-account local choices (review L-3: the selected child). */
+private fun AppContainer.forgetAccountChoices() {
+    appScope.launch { preferences.setSelectedChildId(null) }
+}
+
+private fun NavHostController.navigateTop(route: String) = navigateBy(tabNavPlan(route))
+
+/** Applies a [NavPlan] (TT-032: the back-stack rules live in pure, unit-tested functions). */
+private fun NavHostController.navigateBy(plan: NavPlan) = navigate(plan.route) {
+    plan.popUpTo?.let { target -> popUpTo(target) { inclusive = plan.inclusive; saveState = plan.saveState } }
+    launchSingleTop = plan.singleTop
+    restoreState = plan.restoreState
 }
 
 @Composable
@@ -139,13 +166,55 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
     // second "Kembali" during the exit transition) would otherwise pop the screen below too, and from a
     // first-level screen it pops the start destination and leaves an empty NavHost (blank screen).
     val backFrom: (NavBackStackEntry) -> () -> Unit = { entry -> { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() } }
-    val toHome: () -> Unit = { nav.navigate(Routes.HOME) { popUpTo(0) } }
-    val toLogin: () -> Unit = { nav.navigate(Routes.LOGIN) { popUpTo(0) } }
+    // Account changes reset the whole navigation state (review M-1); toLogin is used after a logout.
+    val toHome: () -> Unit = { nav.resetForAccountChange(Routes.HOME) }
+    val toLogin: () -> Unit = { nav.resetForAccountChange(Routes.LOGIN); c.forgetAccountChoices() }
+    // Leaving a learning summary (TT-029, TT-032). navigateTop() must never be used from a summary: it saves the
+    // stack (summary included) and restores it at once, so the tap looked like it did nothing. Summary exits
+    // never save or restore state (summaryExitPlan), so a summary can't come back from a saved tab stack either.
+    val fromSummary: (SummaryExit, String, String?) -> Unit = { exit, summaryRoute, category ->
+        nav.navigateBy(summaryExitPlan(exit, summaryRoute, category))
+    }
     val idArg = listOf(navArgument("id") { type = NavType.StringType })
 
     NavHost(nav, startDestination = remember { if (startLoggedIn) Routes.HOME else Routes.LOGIN }) {
-        composable(Routes.LOGIN) { LoginScreen(c, onLoggedIn = toHome, onRegister = { go(Routes.REGISTER) }) }
-        composable(Routes.REGISTER) { e -> RegisterScreen(c, onRegistered = toHome, onBack = backFrom(e)) }
+        composable(Routes.LOGIN) {
+            LoginScreen(
+                c, onLoggedIn = toHome, onRegister = { go(Routes.REGISTER) },
+                // TT-034: an unverified account (403 EMAIL_NOT_VERIFIED) verifies first; a new code is sent once.
+                onVerify = { email -> go(Routes.verifyEmail(email, resend = true)) },
+            )
+        }
+        composable(Routes.REGISTER) { e ->
+            RegisterScreen(
+                c, onRegistered = toHome, onBack = backFrom(e),
+                onOpenLegal = { tab -> go(Routes.legal(tab)) },
+                // Register is replaced by the verify screen: back from there returns to Login.
+                onVerify = { email, sent -> nav.navigate(Routes.verifyEmail(email, resend = false, sent = sent)) { popUpTo(Routes.LOGIN); launchSingleTop = true } },
+            )
+        }
+        composable(Routes.LEGAL, listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })) { e ->
+            LegalScreen(e.arguments?.getInt("tab") ?: 0, backFrom(e))
+        }
+        composable(
+            Routes.VERIFY_EMAIL,
+            listOf(
+                navArgument("email") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("resend") { type = NavType.BoolType; defaultValue = false },
+                navArgument("sent") { type = NavType.BoolType; defaultValue = true },
+            ),
+        ) { e ->
+            val email = e.arguments?.getString("email")?.trim()
+            if (email.isNullOrEmpty()) {
+                // Never shown without an email: go back to Login.
+                LaunchedEffect(Unit) { nav.resetForAccountChange(Routes.LOGIN) }
+            } else {
+                VerifyEmailScreen(
+                    c, email, autoResend = e.arguments?.getBoolean("resend") ?: false, onVerified = toHome, onBack = backFrom(e),
+                    emailSent = e.arguments?.getBoolean("sent") ?: true,
+                )
+            }
+        }
 
         composable(Routes.HOME) { HomeScreen(c, go) }
         composable(Routes.LEARN) { LearningHubScreen(c, go) }
@@ -153,14 +222,53 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
         composable(Routes.CONSULT) { ConsultationsScreen(c, go) }
         composable(Routes.ACCOUNT) { AccountScreen(c, go, onLoggedOut = toLogin) }
 
-        composable(Routes.LEARNING, listOf(navArgument("category") { type = NavType.StringType })) { e ->
+        composable(
+            Routes.LEARNING,
+            listOf(
+                navArgument("category") { type = NavType.StringType },
+                navArgument("item") { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
+        ) { e ->
             val cat = e.arguments?.getString("category").orEmpty()
-            LearningScreen(c, cat, onExit = backFrom(e), onFinished = { sid -> nav.navigate(Routes.summary(sid)) { popUpTo(Routes.LEARNING) { inclusive = true } } })
+            LearningScreen(
+                c, cat, onExit = backFrom(e),
+                onFinished = { sid -> nav.navigate(Routes.summary(sid)) { popUpTo(Routes.LEARNING) { inclusive = true } } },
+                startItem = e.arguments?.getString("item"),
+                // Demo mode (ADR 0017): no server session exists, so the summary is the local one.
+                onLocalFinished = { r -> nav.navigate(Routes.localSummary(cat, r.done, r.seen)) { popUpTo(Routes.LEARNING) { inclusive = true } } },
+                onOpenCamera = { go(Routes.OBJECT_SIM) },
+            )
+        }
+        composable(
+            Routes.LOCAL_SUMMARY,
+            listOf(
+                navArgument("category") { type = NavType.StringType },
+                navArgument("done") { type = NavType.IntType },
+                navArgument("seen") { type = NavType.IntType },
+            ),
+        ) { e ->
+            LocalSessionSummaryScreen(
+                c, e.arguments?.getString("category").orEmpty(), e.arguments?.getInt("done") ?: 0, e.arguments?.getInt("seen") ?: 0,
+                onAgain = { cat -> fromSummary(SummaryExit.LEARN_AGAIN, Routes.LOCAL_SUMMARY, cat) },
+                onLearnHub = { fromSummary(SummaryExit.LEARN_HUB, Routes.LOCAL_SUMMARY, null) },
+                onHome = { fromSummary(SummaryExit.HOME, Routes.LOCAL_SUMMARY, null) },
+                onHistory = { fromSummary(SummaryExit.HISTORY, Routes.LOCAL_SUMMARY, null) },
+            )
         }
         composable(Routes.SUMMARY, listOf(navArgument("sessionId") { type = NavType.StringType })) { e ->
-            SessionSummaryScreen(c, e.arguments?.getString("sessionId").orEmpty(), onAgain = { nav.navigateTop(Routes.LEARN) }, onHome = { nav.navigateTop(Routes.HOME) })
+            SessionSummaryScreen(
+                c, e.arguments?.getString("sessionId").orEmpty(),
+                onAgain = { cat -> fromSummary(SummaryExit.LEARN_AGAIN, Routes.SUMMARY, cat) },
+                onLearnHub = { fromSummary(SummaryExit.LEARN_HUB, Routes.SUMMARY, null) },
+                onHome = { fromSummary(SummaryExit.HOME, Routes.SUMMARY, null) },
+                onHistory = { fromSummary(SummaryExit.HISTORY, Routes.SUMMARY, null) },
+            )
         }
         composable(Routes.HISTORY) { e -> LearningHistoryScreen(c, backFrom(e), go) }
+        composable(Routes.HISTORY_ALL) { e -> LearningHistoryAllScreen(c, backFrom(e), go) }
+        composable(Routes.LEARN_CATEGORY, listOf(navArgument("category") { type = NavType.StringType })) { e ->
+            LearningCategoryScreen(c, e.arguments?.getString("category").orEmpty(), backFrom(e), go)
+        }
         composable(Routes.GESTURE) { e ->
             GestureSimulationScreen(c, backFrom(e)) { sid -> if (sid != null) nav.navigate(Routes.summary(sid)) { popUpTo(Routes.GESTURE) { inclusive = true } } else backFrom(e)() }
         }
@@ -169,9 +277,31 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
         }
 
         composable(Routes.MATERIAL, idArg) { e -> MaterialDetailScreen(c, e.arguments?.getString("id").orEmpty(), backFrom(e), go) }
+        composable(
+            Routes.MATERIAL_PDF,
+            listOf(navArgument("file") { type = NavType.StringType }, navArgument("title") { type = NavType.StringType; defaultValue = "" }),
+        ) { e ->
+            MaterialPdfViewerScreen(
+                fileName = e.arguments?.getString("file").orEmpty(),
+                title = e.arguments?.getString("title").orEmpty(),
+                onBack = backFrom(e),
+            )
+        }
         composable(Routes.LIBRARY) { e -> LibraryScreen(c, backFrom(e), go) }
         composable(Routes.ORDERS) { e -> OrderHistoryScreen(c, backFrom(e), go) }
-        composable(Routes.ORDER, idArg) { e -> OrderStatusScreen(c, e.arguments?.getString("id").orEmpty(), backFrom(e), go) }
+        composable(Routes.ORDER, idArg) { e ->
+            val fromOrders = nav.previousBackStackEntry?.destination?.route == Routes.ORDERS
+            val toHome: () -> Unit = { nav.navigate(Routes.HOME) { popUpTo(Routes.HOME); launchSingleTop = true } }
+            val onOrderBack: () -> Unit = if (fromOrders) backFrom(e) else toHome
+            if (!fromOrders) androidx.activity.compose.BackHandler(onBack = toHome)
+            OrderStatusScreen(c, e.arguments?.getString("id").orEmpty(), onOrderBack) { route ->
+                if (!fromOrders && route in setOf(Routes.BOOKINGS, Routes.ORDERS, Routes.SUBSCRIPTION, Routes.LIBRARY)) {
+                    nav.navigate(route) { popUpTo(Routes.HOME); launchSingleTop = true }
+                } else {
+                    go(route)
+                }
+            }
+        }
         composable(Routes.CHECKOUT, listOf(navArgument("type") { type = NavType.StringType }, navArgument("id") { type = NavType.StringType })) { e ->
             CheckoutScreen(c, e.arguments?.getString("type").orEmpty(), e.arguments?.getString("id").orEmpty(), backFrom(e)) { route ->
                 nav.navigate(route) { popUpTo(Routes.CHECKOUT) { inclusive = true } }
@@ -181,16 +311,47 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
 
         composable(Routes.TEACHER, idArg) { e -> TeacherProfileScreen(c, e.arguments?.getString("id").orEmpty(), backFrom(e), go) }
         composable(Routes.BOOK, listOf(navArgument("teacherId") { type = NavType.StringType }, navArgument("serviceId") { type = NavType.StringType })) { e ->
-            BookingScreen(c, e.arguments?.getString("teacherId").orEmpty(), e.arguments?.getString("serviceId").orEmpty(), backFrom(e), go)
+            BookingScreen(
+                c, e.arguments?.getString("teacherId").orEmpty(), e.arguments?.getString("serviceId").orEmpty(), backFrom(e), go,
+                // Done state (TT-027 S4): the booking flow screens leave the back stack.
+                onOpenSchedule = { nav.navigate(Routes.BOOKINGS) { popUpTo(Routes.TEACHER) { inclusive = true }; launchSingleTop = true } },
+                // No saveState here: a later tab switch must not restore the finished booking flow.
+                onHome = { nav.navigate(Routes.HOME) { popUpTo(Routes.HOME); launchSingleTop = true } },
+            )
         }
-        composable(Routes.BOOKINGS) { e -> MyBookingsScreen(c, backFrom(e), go) }
+        composable(Routes.BOOKINGS) { e ->
+            MyBookingsScreen(c, backFrom(e), go, onFindTeacher = { nav.navigate(Routes.CONSULT) { popUpTo(Routes.HOME); launchSingleTop = true } })
+        }
         composable(Routes.BOOKING, idArg) { e -> BookingDetailScreen(c, e.arguments?.getString("id").orEmpty(), backFrom(e), go) }
+        composable(Routes.RESCHEDULE, idArg) { e -> RescheduleScreen(c, e.arguments?.getString("id").orEmpty(), backFrom(e), go) }
+        // TT-031 (ADR 0019): in-app consultation chat; the session ends when the parent leaves it or the app.
+        composable(Routes.CONSULTATION_CHAT, idArg) { e -> ConsultationChatScreen(c, e.arguments?.getString("id").orEmpty(), backFrom(e)) }
 
         composable(Routes.NOTIFICATIONS) { e -> NotificationsScreen(c.notificationRepository, backFrom(e), go) }
         composable(Routes.PROFILE) { e -> ProfileEditScreen(c, backFrom(e)) }
         composable(Routes.PASSWORD) { e -> ChangePasswordScreen(c, backFrom(e), onLoggedOut = toLogin) }
         composable(Routes.NOTIF_PREFS) { e -> NotificationPrefsScreen(c, backFrom(e)) }
         composable(Routes.HELP) { e -> HelpScreen(backFrom(e)) }
+        // Local child learning profiles (TT-027 S5, demo mode; ADR 0007 data rules).
+        // TT-030/TT-033: demo mode off uses the server profiles; without an ACTIVE subscription "Tambah anak"
+        // opens the offer instead (also for the first profile).
+        composable(Routes.CHILD_NEW) { e ->
+            ChildProfileFormScreen(c, id = null, onBack = backFrom(e), onOpenPremium = {
+                nav.navigate(Routes.premium()) { popUpTo(Routes.CHILD_NEW) { inclusive = true } }
+            })
+        }
+        composable(Routes.CHILD_EDIT, idArg) { e ->
+            ChildProfileFormScreen(c, id = e.arguments?.getString("id").orEmpty(), onBack = backFrom(e))
+        }
+        // The `renew` argument (TT-030 locked profiles) is still accepted in the route but no longer used (TT-033).
+        composable(Routes.PREMIUM, listOf(navArgument("renew") { type = NavType.BoolType; defaultValue = false })) { e ->
+            PremiumOfferScreen(
+                c, onBack = backFrom(e),
+                onCheckout = { planId -> go(Routes.checkout("SUBSCRIPTION", planId)) },
+                // Only after the server reports an ACTIVE subscription: the add-child form replaces the offer.
+                onActive = { nav.navigate(Routes.CHILD_NEW) { popUpTo(Routes.PREMIUM) { inclusive = true } } },
+            )
+        }
     }
 }
 

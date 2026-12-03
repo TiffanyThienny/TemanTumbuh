@@ -1,10 +1,13 @@
 "use client";
 
-import { api, apiList, type Query } from "./client";
+import { api, apiList, proxyUrl, type Query } from "./client";
 import type {
   AvailabilityRule,
   Booking,
   Category,
+  ConsultationEndRequestReason,
+  ConsultationMessage,
+  ConsultationSession,
   EarningsSummary,
   EarningTransaction,
   MaterialDetail,
@@ -65,13 +68,29 @@ export const teacherApi = {
 
   bookings: (q: Query, s?: AbortSignal) => apiList<Booking>("teacher/bookings", q, s),
   booking: (bid: string, s?: AbortSignal) => api.get<Booking>(`teacher/bookings/${id(bid)}`, undefined, s),
-  acceptBooking: (bid: string, meeting_url: string) => api.post<Booking>(`teacher/bookings/${id(bid)}/accept`, { meeting_url }),
+  /** ADR 0019: no `meeting_url`; consultations run in the in-app chat. The client sends `{}`. */
+  acceptBooking: (bid: string) => api.post<Booking>(`teacher/bookings/${id(bid)}/accept`),
   rejectBooking: (bid: string, reason: string) => api.post<Booking>(`teacher/bookings/${id(bid)}/reject`, { reason }),
   cancelBooking: (bid: string, reason: string) => api.post<Booking>(`teacher/bookings/${id(bid)}/cancel`, { reason }),
   rescheduleBooking: (bid: string, start_at: string) => api.post<Booking>(`teacher/bookings/${id(bid)}/reschedule`, { start_at }),
   completeBooking: (bid: string, teacher_notes?: string) => api.post<Booking>(`teacher/bookings/${id(bid)}/complete`, teacher_notes ? { teacher_notes } : {}),
   noShowBooking: (bid: string) => api.post<Booking>(`teacher/bookings/${id(bid)}/no-show`),
-  patchBooking: (bid: string, b: { meeting_url?: string; teacher_notes?: string }) => api.patch<Booking>(`teacher/bookings/${id(bid)}`, b),
+  patchBooking: (bid: string, b: { teacher_notes: string }) => api.patch<Booking>(`teacher/bookings/${id(bid)}`, b),
+
+  // In-app consultation sessions (TT-031, ADR 0019). Session ids are only kept in memory.
+  /** 201 = new session, 200 = the booking's existing ACTIVE session (join). */
+  startSession: (bid: string) => api.post<ConsultationSession>(`teacher/bookings/${id(bid)}/sessions`),
+  /** Sessions of a booking, newest first. */
+  bookingSessions: (bid: string, s?: AbortSignal) =>
+    api.get<ConsultationSession[] | null>(`teacher/bookings/${id(bid)}/sessions`, undefined, s).then((d) => d ?? []),
+  session: (sid: string, s?: AbortSignal) => api.get<ConsultationSession>(`consultation-sessions/${id(sid)}`, undefined, s),
+  heartbeat: (sid: string) => api.post<ConsultationSession>(`consultation-sessions/${id(sid)}/heartbeat`),
+  endSession: (sid: string, reason: ConsultationEndRequestReason) => api.post<ConsultationSession>(`consultation-sessions/${id(sid)}/end`, { reason }),
+  messages: (sid: string, afterSeq: number, s?: AbortSignal, limit = 200) =>
+    api
+      .get<ConsultationMessage[] | null>(`consultation-sessions/${id(sid)}/messages`, { after_seq: afterSeq, limit }, s)
+      .then((d) => d ?? []),
+  sendMessage: (sid: string, body: string) => api.post<ConsultationMessage>(`consultation-sessions/${id(sid)}/messages`, { body }),
 
   earningsSummary: (q: Query, s?: AbortSignal) => api.get<EarningsSummary>("teacher/earnings/summary", q, s),
   earningsTransactions: (q: Query, s?: AbortSignal) => apiList<EarningTransaction>("teacher/earnings/transactions", q, s),
@@ -83,4 +102,27 @@ export const teacherApi = {
 export function normalizeRules(r: { rules: AvailabilityRule[] } | AvailabilityRule[] | null | undefined): AvailabilityRule[] {
   if (!r) return [];
   return Array.isArray(r) ? r : (r.rules ?? []);
+}
+
+/**
+ * Ends a session while the page is going away (`pagehide`, `visibilitychange` → hidden, unmount).
+ * `fetch` with `keepalive: true` lets the request outlive the page. It is a same-origin POST to the
+ * BFF proxy, so the browser sends `Origin` (and `Sec-Fetch-Site: same-origin`) and the proxy's
+ * same-origin check (`isSameOrigin`) passes unchanged; the auth cookies travel with it
+ * (`credentials: "same-origin"`). Best effort: errors are ignored, because the server also ends the
+ * session after 30 s without a heartbeat.
+ */
+export function endSessionOnLeave(sid: string): void {
+  try {
+    void fetch(proxyUrl(`consultation-sessions/${id(sid)}/end`), {
+      method: "POST",
+      keepalive: true,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ reason: "LEFT_APP" satisfies ConsultationEndRequestReason }),
+    }).catch(() => undefined);
+  } catch {
+    // fetch can throw synchronously while the document is unloading; the heartbeat timeout covers it.
+  }
 }

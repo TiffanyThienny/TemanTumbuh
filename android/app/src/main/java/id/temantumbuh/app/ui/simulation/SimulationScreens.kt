@@ -20,12 +20,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import id.temantumbuh.app.domain.simulation.demoObject
+import id.temantumbuh.app.ui.home.ObjectArt
 import androidx.compose.material3.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.heading
 import id.temantumbuh.app.ui.common.UiState
 import androidx.compose.runtime.*
+import id.temantumbuh.app.domain.AppLocale
+import id.temantumbuh.app.ui.common.userMessage
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,7 +58,11 @@ import id.temantumbuh.app.ui.theme.*
 import id.temantumbuh.app.AppContainer
 import id.temantumbuh.app.domain.learning.LearningItemMapper
 import id.temantumbuh.app.domain.simulation.RecognitionOutcome
-import id.temantumbuh.app.ui.components.*
+import id.temantumbuh.app.ui.components.*
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import id.temantumbuh.app.R
+import id.temantumbuh.app.ui.common.asString
 
 @Composable
 fun GestureSimulationScreen(container: AppContainer, onBack: () -> Unit, onFinished: (String?) -> Unit) =
@@ -62,16 +75,21 @@ fun ObjectSimulationScreen(container: AppContainer, onBack: () -> Unit, onFinish
 @Composable
 private fun SimulationScreen(container: AppContainer, kind: SimulationKind, onBack: () -> Unit, onFinished: (String?) -> Unit) {
     val vm = viewModel(key = "sim-$kind") {
-        SimulationViewModel(kind, container.simulationApi, container.gestureRecognizer, container.objectRecognizer, container.learningRepository)
+        // Demo mode (ADR 0017): no learning session is POSTed (the write guard refuses it); the object
+        // recognizer is the local simulated one (AppContainer). Outside demo mode nothing changes.
+        SimulationViewModel(
+            kind, container.simulationApi, container.gestureRecognizer, container.objectRecognizer,
+            container.learningRepository.takeUnless { container.demo.enabled },
+        )
     }
     val s by vm.state.collectAsStateWithLifecycle()
-    val title = if (kind == SimulationKind.GESTURE) "Gerakan Jari (Simulasi)" else "Tebak Benda (Simulasi)"
+    val title = stringResource(if (kind == SimulationKind.GESTURE) R.string.sim_title_gesture else R.string.sim_title_object)
     var info by rememberSaveable { mutableStateOf(false) }
     val disclaimer = (s.config as? UiState.Success)?.data?.disclaimer
 
     Column(Modifier.fillMaxSize()) {
         TtTopBar(title, onBack = onBack, actions = {
-            TtIconButton(Icons.Filled.Info, contentDescription = "Tentang mode simulasi", onClick = { info = true })
+            TtIconButton(Icons.Filled.Info, contentDescription = stringResource(R.string.sim_about), onClick = { info = true })
         })
         StateContent(s.config, onRetry = vm::load) { cfg ->
             Column(
@@ -80,46 +98,47 @@ private fun SimulationScreen(container: AppContainer, kind: SimulationKind, onBa
             ) {
                 SimulationBadgeButton(onClick = { info = true })
                 if (!s.enabled) {
-                    TtBanner("Simulasi ini sedang dinonaktifkan oleh admin. Coba kegiatan belajar lainnya dulu, ya.", BadgeTone.NEUTRAL)
-                    TtSecondaryButton("Kembali", onClick = onBack, modifier = Modifier.fillMaxWidth())
+                    TtBanner(stringResource(R.string.sim_disabled_admin), BadgeTone.NEUTRAL)
+                    TtSecondaryButton(stringResource(R.string.action_back), onClick = onBack, modifier = Modifier.fillMaxWidth())
                     return@Column
                 }
                 Text(
-                    if (kind == SimulationKind.GESTURE) "Ajak si kecil menunjukkan jari ke kamera, lalu Ayah/Bunda memilih jumlahnya."
-                    else "Ajak si kecil menunjukkan sebuah benda, lalu Ayah/Bunda memilih namanya.",
+                    stringResource(if (kind == SimulationKind.GESTURE) R.string.sim_intro_gesture else R.string.sim_intro_object),
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 CameraPreviewWithPermission(Modifier.align(Alignment.CenterHorizontally))
                 Text(
-                    "Mode Demo: kamera hanya menampilkan pratinjau. Tidak ada gambar yang dianalisis, disimpan, atau dikirim.",
+                    stringResource(R.string.sim_camera_note),
                     style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
                 )
                 Text(
-                    if (kind == SimulationKind.GESTURE) "Berapa jari yang ditunjukkan?" else "Benda apa yang ditunjukkan?",
+                    stringResource(if (kind == SimulationKind.GESTURE) R.string.sim_question_gesture else R.string.sim_question_object),
                     style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() },
                 )
-                LabelChips(s.labels, s.selected, kind, cfg.objectLabels.associate { it.label to (it.content?.let { c -> LearningItemMapper.map(c, "id").word } ?: it.label) }, vm::select)
+                val names = cfg.objectLabels.associate { it.label to (it.content?.let { c -> LearningItemMapper.map(c, AppLocale.language).word } ?: it.label) }
+                if (kind == SimulationKind.OBJECT) ObjectChoices(s.labels, s.selected, names, vm::select)
+                else LabelChips(s.labels, s.selected, kind, names, vm::select)
                 TtPrimaryButton(
-                    "Lihat Hasil Simulasi",
+                    stringResource(R.string.sim_show_result),
                     onClick = vm::run,
                     enabled = s.selected != null,
                     loading = s.running,
                     modifier = Modifier.fillMaxWidth().heightIn(min = TtSize.captureButton),
                 )
                 if (s.selected == null && s.outcome == null) {
-                    Text("Pilih salah satu jawaban dulu.", style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
+                    Text(stringResource(R.string.sim_pick_first), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
                 }
                 s.outcome?.let { OutcomeCard(it, kind, cfg.disclaimer, s.finishing, onInfo = { info = true }, onRetry = vm::reset, onNext = { vm.finish(onFinished) }) }
             }
         }
     }
-    if (info) SimulationInfoSheet(onDismiss = { info = false }, disclaimer = simulationDisclaimerText(disclaimer))
+    if (info) SimulationInfoSheet(onDismiss = { info = false }, disclaimer = disclaimer.orEmpty())
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LabelChips(labels: List<String>, selected: String?, kind: SimulationKind, names: Map<String, String>, onSelect: (String) -> Unit) {
-    if (labels.isEmpty()) { TtBanner("Belum ada pilihan jawaban dari server.", BadgeTone.NEUTRAL); return }
+    if (labels.isEmpty()) { TtBanner(stringResource(R.string.sim_no_choices_server), BadgeTone.NEUTRAL); return }
     FlowRow(
         Modifier.selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2),
@@ -127,7 +146,7 @@ private fun LabelChips(labels: List<String>, selected: String?, kind: Simulation
     ) {
         labels.forEach { label ->
             TtChoiceChip(
-                if (kind == SimulationKind.GESTURE) "$label jari" else names[label] ?: label,
+                if (kind == SimulationKind.GESTURE) pluralStringResource(R.plurals.fingers, label.toIntOrNull() ?: 2, label) else names[label] ?: label,
                 selected = selected == label,
                 onClick = { onSelect(label) },
                 large = true,
@@ -143,28 +162,87 @@ private fun OutcomeCard(outcome: RecognitionOutcome, kind: SimulationKind, discl
         Spacer(Modifier.height(TtSpacing.s2))
         Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
             when (outcome) {
-                is RecognitionOutcome.Simulated -> {
+                is RecognitionOutcome.Simulated -> if (kind == SimulationKind.OBJECT) {
                     val r = outcome.result
-                    val item = r.content?.let { LearningItemMapper.map(it, "id") }
-                    val label = if (kind == SimulationKind.GESTURE) "${r.fingerCount ?: r.label} jari" else item?.word ?: r.label
-                    Text("Hasil simulasi: $label", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                    val obj = demoObject(r.label)
+                    // TT-030 A2: the word in the app language first, the other language below it.
+                    val en = AppLocale.language == "en"
+                    val word = (if (en) obj?.wordEn ?: r.content?.wordEn else obj?.wordId ?: r.content?.wordId) ?: r.label
+                    Text(stringResource(R.string.sim_result, word), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(TtSpacing.s2))
+                    // Cartoon drawing, never the API emoji (TT-027 decision 1).
+                    ObjectArt(r.label, Modifier.size(SimSize.resultArt))
+                    Text(word, style = TtLearningType.word, textAlign = TextAlign.Center)
+                    (if (en) obj?.wordId ?: r.content?.wordId else obj?.wordEn ?: r.content?.wordEn)?.takeIf { it != word }?.let {
+                        Text(it, style = MaterialTheme.typography.titleMedium, color = TtTheme.colors.mutedText, textAlign = TextAlign.Center)
+                    }
+                    Spacer(Modifier.height(TtSpacing.s2))
+                    Text(simulationDisclaimerText(r.disclaimer.ifBlank { disclaimer }).asString(), style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText, textAlign = TextAlign.Center)
+                } else {
+                    val r = outcome.result
+                    val item = r.content?.let { LearningItemMapper.map(it, AppLocale.language) }
+                    val fingers = (r.fingerCount ?: r.label).toString()
+                    val label = if (kind == SimulationKind.GESTURE) pluralStringResource(R.plurals.fingers, fingers.toIntOrNull() ?: 2, fingers) else item?.word ?: r.label
+                    Text(stringResource(R.string.sim_result, label), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
                     item?.let {
                         if (it.glyph.isNotEmpty()) LearningGlyph(it.glyph)
                         if (it.pictures.isNotEmpty()) Text(it.pictures, style = TtLearningType.picture, textAlign = TextAlign.Center)
                         Text(it.word, style = TtLearningType.word, textAlign = TextAlign.Center)
                     }
                     Spacer(Modifier.height(TtSpacing.s2))
-                    Text(simulationDisclaimerText(r.disclaimer.ifBlank { disclaimer }), style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText, textAlign = TextAlign.Center)
+                    Text(simulationDisclaimerText(r.disclaimer.ifBlank { disclaimer }).asString(), style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText, textAlign = TextAlign.Center)
                 }
-                RecognitionOutcome.Disabled -> TtBanner("Simulasi sedang dinonaktifkan.", BadgeTone.NEUTRAL, live = true)
-                is RecognitionOutcome.InvalidLabel -> TtBanner("Pilihan \"${outcome.label}\" tidak tersedia. Pilih jawaban lain, ya.", BadgeTone.WARNING, live = true)
-                is RecognitionOutcome.Failed -> ErrorBanner(outcome.error.message ?: "Terjadi kesalahan. Coba lagi, ya.")
+                RecognitionOutcome.Disabled -> TtBanner(stringResource(R.string.sim_disabled), BadgeTone.NEUTRAL, live = true)
+                is RecognitionOutcome.InvalidLabel -> TtBanner(stringResource(R.string.sim_invalid_label, outcome.label), BadgeTone.WARNING, live = true)
+                is RecognitionOutcome.Failed -> ErrorBanner(outcome.error.userMessage)
             }
         }
         Spacer(Modifier.height(TtSpacing.s3))
         Row(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
-            TtSecondaryButton("Coba Lagi", onClick = onRetry, modifier = Modifier.weight(1f), enabled = !finishing)
-            TtPrimaryButton("Selesai", onClick = onNext, modifier = Modifier.weight(1f), loading = finishing)
+            TtSecondaryButton(stringResource(R.string.action_retry), onClick = onRetry, modifier = Modifier.weight(1f), enabled = !finishing)
+            TtPrimaryButton(stringResource(R.string.action_done), onClick = onNext, modifier = Modifier.weight(1f), loading = finishing)
+        }
+    }
+}
+
+/** Component-internal sizes of the simulation screen. */
+private object SimSize {
+    val resultArt = 120.dp
+    val choiceArt = 56.dp
+}
+
+/**
+ * Object answers as cartoon tiles (2 columns, each >= 48dp, one radio group): the parent picks what the
+ * child showed. Labels without a drawing get the neutral drawn placeholder, never an emoji.
+ */
+@Composable
+private fun ObjectChoices(labels: List<String>, selected: String?, names: Map<String, String>, onSelect: (String) -> Unit) {
+    if (labels.isEmpty()) { TtBanner(stringResource(R.string.sim_no_choices), BadgeTone.NEUTRAL); return }
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+        labels.chunked(2).forEach { row ->
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                row.forEach { label ->
+                    val on = selected == label
+                    val name = demoObject(label)?.wordId ?: names[label] ?: label
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = if (on) cs.secondaryContainer else cs.surface,
+                        border = BorderStroke(if (on) TtBorderWidth.strong else TtBorderWidth.hairline, if (on) cs.primary else cs.outlineVariant),
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                            .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(label) })
+                            .semantics(mergeDescendants = true) { contentDescription = name },
+                    ) {
+                        Row(Modifier.padding(TtSpacing.s2).heightIn(min = TtSize.minTouch), verticalAlignment = Alignment.CenterVertically) {
+                            ObjectArt(label, Modifier.size(SimSize.choiceArt))
+                            Spacer(Modifier.width(TtSpacing.s2))
+                            Text(name, style = TtTypeA.rowTitle, modifier = Modifier.weight(1f))
+                            if (on) Icon(Icons.Filled.Check, contentDescription = null, tint = cs.primary, modifier = Modifier.size(TtIconSize.md))
+                        }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -210,17 +288,17 @@ private fun CameraPreviewWithPermission(modifier: Modifier = Modifier) {
             .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
         when {
-            !hasCamera -> CenterMessage("Kamera tidak tersedia. Kamu tetap bisa memilih jawaban di bawah.")
+            !hasCamera -> CenterMessage(stringResource(R.string.camera_unavailable))
             permission == CamPermission.GRANTED -> CameraPreview(Modifier.fillMaxSize())
-            permission == CamPermission.PERMANENTLY_DENIED -> CenterMessage("Izin kamera ditolak. Aktifkan di Pengaturan untuk melihat pratinjau.", "Buka Pengaturan") {
+            permission == CamPermission.PERMANENTLY_DENIED -> CenterMessage(stringResource(R.string.camera_denied_permanent), stringResource(R.string.open_settings)) {
                 if (!context.startActivitySafely(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))) {
                     context.startActivitySafely(Intent(Settings.ACTION_SETTINGS))
                 }
             }
-            permission == CamPermission.DENIED -> CenterMessage("Tanpa izin kamera, pratinjau tidak tampil. Simulasi tetap bisa dipakai.", "Izinkan Kamera") {
+            permission == CamPermission.DENIED -> CenterMessage(stringResource(R.string.camera_denied), stringResource(R.string.allow_camera)) {
                 launcher.launch(Manifest.permission.CAMERA)
             }
-            else -> CenterMessage("Kamera dipakai hanya untuk pratinjau langsung. Tidak ada foto yang disimpan atau dikirim.", "Izinkan Kamera") {
+            else -> CenterMessage(stringResource(R.string.camera_rationale), stringResource(R.string.allow_camera)) {
                 launcher.launch(Manifest.permission.CAMERA)
             }
         }
@@ -249,7 +327,7 @@ private fun CenterMessage(text: String, action: String? = null, onAction: (() ->
 private fun CameraPreview(modifier: Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Int?>(null) }
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
 
     DisposableEffect(lifecycleOwner) {
@@ -263,10 +341,10 @@ private fun CameraPreview(modifier: Modifier) {
                 provider!!.unbindAll()
                 provider!!.bindToLifecycle(lifecycleOwner, selector, preview)
             } catch (e: Exception) {
-                error = "Kamera tidak dapat dibuka."
+                error = R.string.camera_open_failed
             }
         }, ContextCompat.getMainExecutor(context))
         onDispose { provider?.unbindAll() }
     }
-    if (error != null) CenterMessage(error!!) else AndroidView(factory = { previewView }, modifier = modifier)
+    if (error != null) CenterMessage(stringResource(error!!)) else AndroidView(factory = { previewView }, modifier = modifier)
 }

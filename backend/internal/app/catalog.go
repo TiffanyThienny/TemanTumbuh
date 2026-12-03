@@ -671,7 +671,7 @@ func (s *Server) adminIntegrations(c *gin.Context) {
 	httpx.OK(c, gin.H{
 		"midtrans": gin.H{"configured": s.Pay != nil && s.Pay.Configured(), "is_production": s.Pay != nil && s.Pay.IsProduction()},
 		"fcm":      gin.H{"configured": s.Pusher != nil && s.Pusher.Configured()},
-		"email":    gin.H{"configured": false},
+		"email":    gin.H{"configured": s.emailConfigured()}, // TT-034: SMTP configured (never returns credentials)
 		"redis":    redis,
 		"mongo":    mongo,
 	})

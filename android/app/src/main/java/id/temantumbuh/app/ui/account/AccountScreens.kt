@@ -1,5 +1,6 @@
 package id.temantumbuh.app.ui.account
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -7,13 +8,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,22 +16,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.temantumbuh.app.AppContainer
 import id.temantumbuh.app.BuildConfig
-import id.temantumbuh.app.R
-import id.temantumbuh.app.data.api.userMessage
+import id.temantumbuh.app.ui.common.userMessage
 import id.temantumbuh.app.data.repository.NotificationRepository
 import id.temantumbuh.app.domain.model.NotificationPreference
 import id.temantumbuh.app.domain.navigation.Routes
 import id.temantumbuh.app.ui.auth.AuthValidation
+import id.temantumbuh.app.ui.auth.PasswordChecklist
+import id.temantumbuh.app.ui.auth.PasswordPolicy
+import id.temantumbuh.app.ui.auth.PhoneValidation
 import id.temantumbuh.app.ui.auth.FormFeedback
 import id.temantumbuh.app.ui.common.UiState
 import id.temantumbuh.app.ui.common.toErrorState
@@ -45,90 +48,185 @@ import id.temantumbuh.app.ui.theme.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import id.temantumbuh.app.ui.common.resolve
+import androidx.compose.ui.res.stringResource
+import id.temantumbuh.app.R
+import id.temantumbuh.app.ui.common.UiText
+import id.temantumbuh.app.ui.common.asString
 
 // ---------------------------------------------------------------- account home
 
+/** Demo-reset confirmation text: what is cleared and what stays (ADR 0017). */
+val DEMO_RESET_BODY: UiText = UiText.res(R.string.demo_reset_body)
+
+/** Account home (Design A, A-05): parent header, child profiles, activity links, settings, demo reset. */
 @Composable
 fun AccountScreen(container: AppContainer, navigate: (String) -> Unit, onLoggedOut: () -> Unit) {
     val user by container.authRepository.currentUser.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { container.authRepository.refreshMe() }
+    val childVm = viewModel { AccountChildrenViewModel(ContainerChildProfilePort(container)) }
+    val kids by childVm.state.collectAsStateWithLifecycle()
+    // Review M-2: back on Akun (e.g. after a Premium renewal) the child profiles are read again (no spinner).
+    var resumedOnce by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (resumedOnce) childVm.load() else resumedOnce = true }
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
+    var confirmReset by rememberSaveable { mutableStateOf(false) }
     var loggingOut by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val language by container.preferences.language.collectAsStateWithLifecycle(initialValue = "id")
+    val language by container.appLanguage.current.collectAsStateWithLifecycle()
+    val demo = container.demo.enabled
+    // Close the reset dialog once the reset has finished (it stays open, loading, while it runs).
+    var resetStarted by remember { mutableStateOf(false) }
+    LaunchedEffect(kids.resetting) {
+        if (kids.resetting) resetStarted = true
+        else if (resetStarted) { resetStarted = false; confirmReset = false }
+    }
 
     Column(Modifier.fillMaxSize()) {
-        TtTopBar("Akun")
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TtSpacing.screen),
-            verticalArrangement = Arrangement.spacedBy(TtSpacing.s5),
-        ) {
-            TtCard(onClick = { navigate(Routes.PROFILE) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = TtPillShape, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(TtSize.avatar)) {
-                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Person, contentDescription = null) }
-                    }
-                    Spacer(Modifier.width(TtSpacing.s3))
-                    Column(Modifier.weight(1f)) {
-                        Text(user?.name ?: "Akun orang tua", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-                        user?.email?.let { Text(it, color = TtTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium) }
-                        Text("Ubah profil", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-            TtListGroup("Pembelian") {
-                TtListRow("Langganan", { navigate(Routes.SUBSCRIPTION) }, icon = Icons.Filled.Star)
-                TtListDivider()
-                TtListRow("Materi Saya", { navigate(Routes.LIBRARY) }, iconRes = R.drawable.ic_tt_library)
-                TtListDivider()
-                TtListRow("Riwayat Transaksi", { navigate(Routes.ORDERS) }, icon = Icons.Filled.ShoppingCart)
-            }
-            TtListGroup("Belajar & konsultasi") {
-                TtListRow("Riwayat Belajar", { navigate(Routes.HISTORY) }, iconRes = R.drawable.ic_tt_school)
-                TtListDivider()
-                TtListRow("Jadwal Konsultasi", { navigate(Routes.BOOKINGS) }, icon = Icons.Filled.DateRange)
-            }
-            Column {
-                Text("Bahasa belajar & suara", style = MaterialTheme.typography.titleSmall, color = TtTheme.colors.mutedText, modifier = Modifier.padding(start = TtSpacing.s1, bottom = TtSpacing.s2).semantics { heading() })
-                TtCard {
-                    Column(Modifier.selectableGroup()) {
-                        listOf("id" to "Bahasa Indonesia", "en" to "English").forEach { (code, label) ->
-                            TtRadioRow(label, selected = language == code, onClick = {
-                                if (language != code) scope.launch {
-                                    container.preferences.setLanguage(code)
-                                    container.accountRepository.update(null, null, code)
-                                }
-                            })
-                        }
-                    }
-                }
-            }
-            TtListGroup("Pengaturan") {
-                TtListRow("Pengaturan Notifikasi", { navigate(Routes.NOTIF_PREFS) }, icon = Icons.Filled.Notifications)
-                TtListDivider()
-                TtListRow("Ubah Kata Sandi", { navigate(Routes.PASSWORD) }, icon = Icons.Filled.Lock)
-                TtListDivider()
-                TtListRow("Bantuan & Tentang", { navigate(Routes.HELP) }, icon = Icons.Filled.Info)
-            }
-            TtButton(
-                "Keluar", onClick = { confirmLogout = true }, variant = TtButtonVariant.TEXT,
-                leadingIcon = Icons.AutoMirrored.Filled.ExitToApp, modifier = Modifier.fillMaxWidth(),
-            )
+        Row(Modifier.fillMaxWidth().padding(start = TtSpacing.s5, end = TtSpacing.s5, top = TtSpacing.s4, bottom = TtSpacing.s1)) {
+            Text(stringResource(R.string.account_title), style = TtTypeA.screenTitle, modifier = Modifier.semantics { heading() })
         }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(start = TtSpacing.s5, end = TtSpacing.s5, top = TtSpacing.s2, bottom = TtSpacing.s8),
+            verticalArrangement = Arrangement.spacedBy(TtSpacing.s2),
+        ) {
+            ParentHeader(user?.name, user?.email) { navigate(Routes.PROFILE) }
+            kids.message?.let { m ->
+                if (kids.messageIsError) ErrorBanner(m, onDismiss = childVm::dismissMessage)
+                else TtBanner(m.asString(), BadgeTone.SUCCESS, live = true, actionLabel = stringResource(R.string.action_close), onAction = childVm::dismissMessage)
+            }
+            ChildrenSection(kids, navigate, onSelect = childVm::select, onRetry = childVm::load)
+
+            TtSectionLabel(stringResource(R.string.section_activity), Modifier.padding(top = TtSpacing.s4))
+            TtRowGroup {
+                TtCompactRow(stringResource(R.string.account_my_bookings), onClick = { navigate(Routes.BOOKINGS) })
+                TtListDivider()
+                TtCompactRow(stringResource(R.string.account_order_history), onClick = { navigate(Routes.ORDERS) })
+                TtListDivider()
+                TtCompactRow(stringResource(R.string.account_learning_history), onClick = { navigate(Routes.HISTORY) })
+                TtListDivider()
+                TtCompactRow(stringResource(R.string.account_my_materials), onClick = { navigate(Routes.LIBRARY) })
+            }
+
+            // TT-030 A2: one app language (UI, learning content, TTS); applies at once and is stored on the device.
+            TtSectionLabel(stringResource(R.string.language_label), Modifier.padding(top = TtSpacing.s4))
+            TtRowGroup {
+                Column(Modifier.selectableGroup().padding(horizontal = TtSpacing.s2)) {
+                    listOf("id" to R.string.language_name_id, "en" to R.string.language_name_en).forEach { (code, label) ->
+                        TtRadioRow(stringResource(label), selected = language == code, onClick = {
+                            if (language != code) {
+                                // App scope: the activity is recreated with the new language meanwhile.
+                                container.appScope.launch { container.appLanguage.set(code) }
+                                // Best effort and logged in only. Demo mode: the write guard would refuse this PATCH;
+                                // the choice stays on the device.
+                                if (!demo && user != null) container.appScope.launch {
+                                    container.accountRepository.update(null, null, code).onSuccess { container.authRepository.setUser(it) }
+                                }
+                            }
+                        })
+                    }
+                }
+            }
+            if (demo) Text(DemoWriteNotes.LANGUAGE.asString(), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
+
+            TtSectionLabel(stringResource(R.string.section_settings), Modifier.padding(top = TtSpacing.s4))
+            TtRowGroup {
+                TtCompactRow(stringResource(R.string.account_subscription), onClick = { navigate(Routes.SUBSCRIPTION) })
+                TtListDivider()
+                TtCompactRow(stringResource(R.string.account_notif_prefs), onClick = { navigate(Routes.NOTIF_PREFS) })
+                TtListDivider()
+                TtCompactRow(stringResource(R.string.account_edit_profile), onClick = { navigate(Routes.PROFILE) })
+                TtListDivider()
+                TtCompactRow(stringResource(R.string.account_change_password), onClick = { navigate(Routes.PASSWORD) })
+                TtListDivider()
+                TtCompactRow(stringResource(R.string.account_help), onClick = { navigate(Routes.HELP) })
+                TtListDivider()
+                LogoutRow { confirmLogout = true }
+            }
+
+            if (demo) {
+                TtSectionLabel(stringResource(R.string.section_demo_mode), Modifier.padding(top = TtSpacing.s4))
+                TtDemoBanner(text = stringResource(R.string.demo_account_banner))
+                TtRowGroup {
+                    TtCompactRow(
+                        stringResource(R.string.demo_reset_row),
+                        meta = stringResource(R.string.demo_reset_meta),
+                        onClick = { confirmReset = true },
+                    )
+                }
+            }
+        }
+    }
+    if (confirmReset) {
+        TtConfirmDialog(
+            title = stringResource(R.string.demo_reset_title),
+            body = DEMO_RESET_BODY.asString(),
+            confirmLabel = stringResource(R.string.demo_reset_confirm),
+            destructive = true,
+            confirmLoading = kids.resetting,
+            onConfirm = { childVm.reset() },
+            onDismiss = { confirmReset = false },
+        )
     }
     if (confirmLogout) {
         TtConfirmDialog(
-            title = "Keluar dari akun?",
-            body = "Kamu perlu masuk lagi dengan email dan kata sandi untuk memakai aplikasi.",
-            confirmLabel = "Keluar",
+            title = stringResource(R.string.logout_title),
+            body = stringResource(R.string.logout_body),
+            confirmLabel = stringResource(R.string.logout_action),
             destructive = true,
             confirmLoading = loggingOut,
             onConfirm = {
                 loggingOut = true
-                scope.launch { container.authRepository.logout(); loggingOut = false; confirmLogout = false; onLoggedOut() }
+                scope.launch {
+                    container.authRepository.logout()
+                    // Local demo data belongs to the signed-out account (ADR 0017); no-op outside demo mode.
+                    runCatching { container.demoAccount.onSignedOut() }
+                    loggingOut = false; confirmLogout = false; onLoggedOut()
+                }
             },
             onDismiss = { confirmLogout = false },
         )
+    }
+}
+
+/** Parent card: initial avatar, name, email and "Ubah" (opens the profile form). */
+@Composable
+private fun ParentHeader(name: String?, email: String?, onEdit: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    TtRowGroup {
+        Row(Modifier.padding(TtSpacing.s4), verticalAlignment = Alignment.CenterVertically) {
+            Surface(shape = TtPillShape, color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer, modifier = Modifier.size(TtSize.avatar)) {
+                Box(contentAlignment = Alignment.Center) {
+                    val initial = name?.trim()?.firstOrNull()?.uppercaseChar()
+                    if (initial != null) Text(initial.toString(), style = TtTypeA.panelTitle, modifier = Modifier.clearAndSetSemantics { })
+                    else Icon(Icons.Filled.Person, contentDescription = null)
+                }
+            }
+            Spacer(Modifier.width(TtSpacing.s3))
+            Column(Modifier.weight(1f)) {
+                Text(name ?: stringResource(R.string.account_parent_fallback), style = TtTypeA.panelTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                email?.let { Text(it, color = TtTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            val editA11y = stringResource(R.string.account_edit_parent_a11y)
+            TtTextButton(stringResource(R.string.action_edit), onClick = onEdit, modifier = Modifier.semantics { contentDescription = editA11y })
+        }
+    }
+}
+
+/** "Keluar" row in the error colour (the text carries the meaning; opens a confirmation). */
+@Composable
+private fun LogoutRow(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = TtSize.listItemMin)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s3),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(TtIconSize.md))
+        Spacer(Modifier.width(TtSpacing.s2))
+        Text(stringResource(R.string.logout_action), style = TtTypeA.rowTitle, color = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -136,11 +234,11 @@ fun AccountScreen(container: AppContainer, navigate: (String) -> Unit, onLoggedO
 
 class FormViewModel : ViewModel() {
     val busy = MutableStateFlow(false)
-    val message = MutableStateFlow<String?>(null)
+    val message = MutableStateFlow<UiText?>(null)
     /** true when [message] is an error (banner style; the text always carries the meaning). */
     val isError = MutableStateFlow(false)
     val done = MutableStateFlow(false)
-    fun run(block: suspend () -> Result<*>, ok: String) {
+    fun run(block: suspend () -> Result<*>, ok: UiText) {
         if (busy.value) return
         busy.value = true; message.value = null
         viewModelScope.launch {
@@ -157,16 +255,17 @@ class FormViewModel : ViewModel() {
 private fun FormMessage(vm: FormViewModel) {
     val msg by vm.message.collectAsStateWithLifecycle()
     val err by vm.isError.collectAsStateWithLifecycle()
-    msg?.let { if (err) ErrorBanner(it) else TtBanner(it, BadgeTone.SUCCESS, live = true) }
+    msg?.let { if (err) ErrorBanner(it) else TtBanner(it.asString(), BadgeTone.SUCCESS, live = true) }
 }
 
 private const val F_NAME = "name"
+private const val F_PHONE = "phone"
 private const val F_CURRENT = "current"
 private const val F_NEW = "new"
 private const val F_CONFIRM = "confirm"
 
-internal fun currentPasswordError(v: String): String? = if (v.isEmpty()) "Kata sandi saat ini wajib diisi" else null
-internal fun repeatPasswordError(new: String, confirm: String): String? = if (confirm != new) "Konfirmasi kata sandi tidak sama" else null
+internal fun currentPasswordError(v: String): UiText? = if (v.isEmpty()) UiText.res(R.string.error_current_password_required) else null
+internal fun repeatPasswordError(new: String, confirm: String): UiText? = if (confirm != new) UiText.res(R.string.auth_error_confirm_mismatch) else null
 
 @Composable
 fun ProfileEditScreen(container: AppContainer, onBack: () -> Unit) {
@@ -178,22 +277,28 @@ fun ProfileEditScreen(container: AppContainer, onBack: () -> Unit) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val nameFocus = remember { FocusRequester() }
-    val nameError = feedback.errorFor(F_NAME, name, AuthValidation.name(name))
+    val phoneFocus = remember { FocusRequester() }
+    val res = LocalContext.current.resources
+    val nameError = feedback.errorFor(F_NAME, name, AuthValidation.name(name)?.resolve(res))
+    // TT-034: Indonesian mobile format (optional); a valid number is sent as `+628…`.
+    val phoneError = feedback.errorFor(F_PHONE, phone, AuthValidation.phone(phone)?.resolve(res))
 
     val submit: () -> Unit = {
         feedback = feedback.submitAttempted()
         if (AuthValidation.name(name) != null) nameFocus.requestFocus()
+        else if (AuthValidation.phone(phone) != null) phoneFocus.requestFocus()
         else {
             keyboard?.hide()
             vm.run({
-                container.accountRepository.update(name.trim(), phone.trim(), null)
+                container.accountRepository.update(name.trim(), PhoneValidation.toRequest(phone), null)
                     .onSuccess { container.authRepository.setUser(it) }
-            }, "Profil disimpan.")
+            }, UiText.res(R.string.profile_saved))
         }
     }
 
+    val demo = container.demo.enabled
     Column(Modifier.fillMaxSize()) {
-        TtTopBar("Ubah Profil", onBack = onBack)
+        TtTopBar(stringResource(R.string.profile_edit_title), onBack = onBack)
         Column(
             Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(TtSpacing.screen),
             verticalArrangement = Arrangement.spacedBy(TtSpacing.fieldGap),
@@ -201,18 +306,21 @@ fun ProfileEditScreen(container: AppContainer, onBack: () -> Unit) {
             ContentWidth {
                 Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.fieldGap)) {
                     TtTextField(
-                        name, { name = it }, "Nama", required = true, error = nameError,
+                        name, { name = it }, stringResource(R.string.field_name), required = true, error = nameError,
                         imeAction = ImeAction.Next, focusRequester = nameFocus,
                         onFocusLost = { feedback = feedback.blurred(F_NAME) },
                     )
                     TtTextField(
-                        phone, { phone = it }, "Nomor HP", helper = "Opsional. Contoh: 08123456789",
+                        phone, { phone = it }, stringResource(R.string.field_phone), helper = stringResource(R.string.field_phone_optional_helper),
+                        error = phoneError, focusRequester = phoneFocus, onFocusLost = { feedback = feedback.blurred(F_PHONE) },
                         keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done,
                         keyboardActions = KeyboardActions(onDone = { submit() }),
                     )
-                    Text("Email: ${user?.email.orEmpty()} (tidak bisa diubah)", color = TtTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.profile_email_fixed, user?.email.orEmpty()), color = TtTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium)
+                    // Demo mode (ADR 0017): the write guard refuses PATCH /me, so say so instead of failing.
+                    if (demo) TtBanner(DemoWriteNotes.PROFILE.asString(), BadgeTone.INFO)
                     FormMessage(vm)
-                    TtPrimaryButton("Simpan", onClick = submit, loading = busy, modifier = Modifier.fillMaxWidth())
+                    TtPrimaryButton(stringResource(R.string.action_save), onClick = submit, loading = busy, enabled = !demo, modifier = Modifier.fillMaxWidth())
                 }
             }
         }
@@ -233,15 +341,24 @@ fun ChangePasswordScreen(container: AppContainer, onBack: () -> Unit, onLoggedOu
     val currentFocus = remember { FocusRequester() }
     val newFocus = remember { FocusRequester() }
     val confirmFocus = remember { FocusRequester() }
+    val res = LocalContext.current.resources
+    val accountEmail = container.authRepository.currentUser.collectAsStateWithLifecycle().value?.email
 
     fun errorOf(fb: FormFeedback, field: String): String? = when (field) {
-        F_CURRENT -> fb.errorFor(F_CURRENT, current, currentPasswordError(current))
-        F_NEW -> fb.errorFor(F_NEW, new, AuthValidation.newPassword(new))
-        F_CONFIRM -> fb.errorFor(F_CONFIRM, confirm, repeatPasswordError(new, confirm))
+        F_CURRENT -> fb.errorFor(F_CURRENT, current, currentPasswordError(current)?.resolve(res))
+        // TT-034: the same policy as registration, including "does not contain the email name".
+        F_NEW -> fb.errorFor(F_NEW, new, AuthValidation.newPassword(new, accountEmail)?.resolve(res))
+        F_CONFIRM -> fb.errorFor(F_CONFIRM, confirm, repeatPasswordError(new, confirm)?.resolve(res))
         else -> null
     }
     // The server revokes all sessions after a password change, so sign in again.
-    LaunchedEffect(done) { if (done) { container.authRepository.logout(); onLoggedOut() } }
+    LaunchedEffect(done) {
+        if (done) {
+            container.authRepository.logout()
+            runCatching { container.demoAccount.onSignedOut() }
+            onLoggedOut()
+        }
+    }
 
     val submit: () -> Unit = {
         if (!busy) {
@@ -251,35 +368,39 @@ fun ChangePasswordScreen(container: AppContainer, onBack: () -> Unit, onLoggedOu
                 F_CURRENT -> currentFocus.requestFocus()
                 F_NEW -> newFocus.requestFocus()
                 F_CONFIRM -> confirmFocus.requestFocus()
-                else -> { keyboard?.hide(); vm.run({ container.accountRepository.changePassword(current, new) }, "Kata sandi diubah.") }
+                else -> { keyboard?.hide(); vm.run({ container.accountRepository.changePassword(current, new) }, UiText.res(R.string.password_changed)) }
             }
         }
     }
 
+    val demo = container.demo.enabled
     Column(Modifier.fillMaxSize()) {
-        TtTopBar("Ubah Kata Sandi", onBack = onBack)
+        TtTopBar(stringResource(R.string.password_change_title), onBack = onBack)
         Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(TtSpacing.screen)) {
             ContentWidth {
                 Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.fieldGap)) {
                     TtPasswordField(
-                        current, { current = it }, "Kata sandi saat ini", required = true, error = errorOf(feedback, F_CURRENT),
+                        current, { current = it }, stringResource(R.string.field_current_password), required = true, error = errorOf(feedback, F_CURRENT),
                         imeAction = ImeAction.Next, keyboardActions = KeyboardActions(onNext = { newFocus.requestFocus() }),
                         focusRequester = currentFocus, onFocusLost = { feedback = feedback.blurred(F_CURRENT) },
                     )
                     TtPasswordField(
-                        new, { new = it }, "Kata sandi baru", required = true, error = errorOf(feedback, F_NEW),
-                        helper = "Minimal 8 karakter, berisi huruf dan angka",
+                        new, { new = it }, stringResource(R.string.field_new_password), required = true, error = errorOf(feedback, F_NEW),
+                        helper = stringResource(R.string.field_password_helper),
                         imeAction = ImeAction.Next, keyboardActions = KeyboardActions(onNext = { confirmFocus.requestFocus() }),
                         focusRequester = newFocus, onFocusLost = { feedback = feedback.blurred(F_NEW) },
                     )
+                    PasswordChecklist(PasswordPolicy.check(new, accountEmail))
                     TtPasswordField(
-                        confirm, { confirm = it }, "Ulangi kata sandi baru", required = true, error = errorOf(feedback, F_CONFIRM),
+                        confirm, { confirm = it }, stringResource(R.string.field_new_password_repeat), required = true, error = errorOf(feedback, F_CONFIRM),
                         imeAction = ImeAction.Done, keyboardActions = KeyboardActions(onDone = { submit() }),
                         focusRequester = confirmFocus, onFocusLost = { feedback = feedback.blurred(F_CONFIRM) },
                     )
-                    TtBanner("Setelah diubah, kamu perlu masuk kembali di semua perangkat.", BadgeTone.INFO)
+                    TtBanner(stringResource(R.string.password_relogin_note), BadgeTone.INFO)
+                    // Demo mode (ADR 0017): the write guard refuses the password change, so say so up front.
+                    if (demo) TtBanner(DemoWriteNotes.PASSWORD.asString(), BadgeTone.INFO)
                     FormMessage(vm)
-                    TtPrimaryButton("Simpan Kata Sandi", onClick = submit, loading = busy, modifier = Modifier.fillMaxWidth())
+                    TtPrimaryButton(stringResource(R.string.password_save), onClick = submit, loading = busy, enabled = !demo, modifier = Modifier.fillMaxWidth())
                 }
             }
         }
@@ -307,7 +428,7 @@ class NotificationPrefsRepoSource(private val repo: NotificationRepository) : No
 class NotificationPrefsViewModel(private val source: NotificationPrefsSource) : ViewModel() {
     private val _state = MutableStateFlow<UiState<List<NotificationPreference>>>(UiState.Loading)
     val state: StateFlow<UiState<List<NotificationPreference>>> = _state
-    val message = MutableStateFlow<String?>(null)
+    val message = MutableStateFlow<UiText?>(null)
     private val _saving = MutableStateFlow(false)
     val saving: StateFlow<Boolean> = _saving
     init { load() }
@@ -331,9 +452,11 @@ class NotificationPrefsViewModel(private val source: NotificationPrefsSource) : 
     }
 }
 
-fun prefLabel(c: String) = when (c) {
-    "PAYMENT" -> "Pembayaran"; "CONSULTATION" -> "Konsultasi"; "MATERIAL" -> "Materi"; "ACCOUNT" -> "Akun"
-    "ANNOUNCEMENT" -> "Pengumuman"; "EARNINGS" -> "Pendapatan"; "ADMIN" -> "Admin"; else -> c
+fun prefLabel(c: String): UiText = when (c) {
+    "PAYMENT" -> UiText.res(R.string.pref_payment); "CONSULTATION" -> UiText.res(R.string.pref_consultation)
+    "MATERIAL" -> UiText.res(R.string.pref_material); "ACCOUNT" -> UiText.res(R.string.pref_account)
+    "ANNOUNCEMENT" -> UiText.res(R.string.pref_announcement); "EARNINGS" -> UiText.res(R.string.pref_earnings)
+    "ADMIN" -> UiText.res(R.string.pref_admin); else -> UiText.raw(c)
 }
 
 @Composable
@@ -342,15 +465,18 @@ fun NotificationPrefsScreen(container: AppContainer, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val msg by vm.message.collectAsStateWithLifecycle()
     val saving by vm.saving.collectAsStateWithLifecycle()
+    val demo = container.demo.enabled
     Column(Modifier.fillMaxSize()) {
-        TtTopBar("Pengaturan Notifikasi", onBack = onBack)
+        TtTopBar(stringResource(R.string.notif_prefs_title), onBack = onBack)
         StateContent(state, onRetry = vm::load, modifier = Modifier.fillMaxSize()) { prefs ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TtSpacing.screen), verticalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
-                Text("Notifikasi di aplikasi selalu tersimpan. Pengaturan ini hanya mengatur notifikasi push di ponsel.", color = TtTheme.colors.mutedText)
+                Text(stringResource(R.string.notif_prefs_note), color = TtTheme.colors.mutedText)
+                // Demo mode (ADR 0017): the PUT is refused by the write guard; the switches are read-only.
+                if (demo) TtBanner(DemoWriteNotes.NOTIF_PREFS.asString(), BadgeTone.INFO)
                 msg?.let { ErrorBanner(it) }
                 TtCard {
                     prefs.filter { it.category !in setOf("EARNINGS", "ADMIN") }.forEach { p ->
-                        TtSwitchRow(prefLabel(p.category), checked = p.pushEnabled, onCheckedChange = { vm.toggle(p.category, it) }, description = "Notifikasi push", enabled = !saving)
+                        TtSwitchRow(prefLabel(p.category).asString(), checked = p.pushEnabled, onCheckedChange = { vm.toggle(p.category, it) }, description = stringResource(R.string.notif_push), enabled = !saving && !demo)
                     }
                 }
             }
@@ -363,27 +489,27 @@ fun NotificationPrefsScreen(container: AppContainer, onBack: () -> Unit) {
 @Composable
 fun HelpScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        TtTopBar("Bantuan & Tentang", onBack = onBack)
+        TtTopBar(stringResource(R.string.help_title), onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TtSpacing.screen), verticalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
             TtCard {
-                Text("TemanTumbuh", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-                Text("Versi ${BuildConfig.VERSION_NAME}", color = TtTheme.colors.mutedText)
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.help_version, BuildConfig.VERSION_NAME), color = TtTheme.colors.mutedText)
                 Spacer(Modifier.height(TtSpacing.s2))
-                Text("Aplikasi untuk Ayah/Bunda menemani si kecil belajar angka, huruf, kosakata, dan benda sehari-hari. Anak tidak memiliki akun sendiri dan tidak perlu memegang ponsel.")
+                Text(stringResource(R.string.help_about))
             }
             TtCard {
                 SimulationBadge()
                 Spacer(Modifier.height(TtSpacing.s2))
-                Text(simulationDisclaimerText(null), style = MaterialTheme.typography.titleSmall)
-                Text("Fitur tebak benda dan gerakan jari adalah simulasi. Tidak ada model AI sungguhan dan tidak ada gambar kamera yang dianalisis, disimpan, atau dikirim.")
+                Text(simulationDisclaimerText(null).asString(), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.help_simulation))
             }
             TtCard {
-                Text("Pembayaran", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                Text("Pembayaran diproses melalui Midtrans. Status pembayaran selalu dikonfirmasi oleh server TemanTumbuh.")
+                Text(stringResource(R.string.help_payment_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.help_payment))
             }
             TtCard {
-                Text("Kebijakan Privasi", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                Text("Kami hanya menyimpan data akun orang tua dan aktivitas belajar di akun tersebut. Hubungi bantuan untuk penghapusan data.")
+                Text(stringResource(R.string.help_privacy_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.help_privacy))
             }
         }
     }

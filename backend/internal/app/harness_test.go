@@ -13,8 +13,10 @@ import (
 	neturl "net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	goruntime "runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -28,6 +30,7 @@ import (
 	"github.com/temantumbuh/backend/internal/auth"
 	"github.com/temantumbuh/backend/internal/config"
 	"github.com/temantumbuh/backend/internal/learning"
+	"github.com/temantumbuh/backend/internal/mail"
 	"github.com/temantumbuh/backend/internal/notify"
 	"github.com/temantumbuh/backend/internal/payment"
 	"github.com/temantumbuh/backend/internal/platform"
@@ -277,6 +280,43 @@ type env struct {
 	pay    *payment.Mock
 	store  *learning.Memory
 	pusher *fakePusher
+	mailer *fakeMailer
+}
+
+// testPassword satisfies the TT-034 password policy (and the old one, for seeded accounts).
+const testPassword = "Rahasia#2026"
+
+// fakeMailer captures verification emails instead of sending them (TT-034).
+type fakeMailer struct {
+	mu   sync.Mutex
+	sent []mail.Message
+	fail bool
+}
+
+func (f *fakeMailer) Configured() bool { return true }
+func (f *fakeMailer) Send(_ context.Context, m mail.Message) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fail {
+		return fmt.Errorf("smtp status 451")
+	}
+	f.sent = append(f.sent, m)
+	return nil
+}
+
+var sixDigits = regexp.MustCompile(`\b\d{6}\b`)
+
+// lastCode returns the code of the last email sent to `to` ("" when none) and how many were sent.
+func (f *fakeMailer) lastCode(to string) (string, int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	code, n := "", 0
+	for _, m := range f.sent {
+		if strings.EqualFold(m.To, to) {
+			code, n = sixDigits.FindString(m.Text), n+1
+		}
+	}
+	return code, n
 }
 
 type fakePusher struct {
@@ -318,9 +358,10 @@ func newEnvOn(t *testing.T, db *platform.DB) *env {
 	pay := payment.NewMock(testServerKey)
 	store := learning.NewMemory()
 	pusher := &fakePusher{invalid: map[string]bool{}}
+	mailer := &fakeMailer{}
 	srv := &Server{Cfg: cfg, DB: db, Cache: platform.NewCache(rdb, log), Storage: st, Learning: store, Pay: pay, Pusher: pusher,
-		Issuer: auth.NewIssuer(cfg.JWTSecret, cfg.AccessTokenTTL), Log: log}
-	return &env{t: t, srv: srv, h: srv.Router(), pay: pay, store: store, pusher: pusher}
+		Mailer: mailer, Issuer: auth.NewIssuer(cfg.JWTSecret, cfg.AccessTokenTTL), Log: log}
+	return &env{t: t, srv: srv, h: srv.Router(), pay: pay, store: store, pusher: pusher, mailer: mailer}
 }
 
 type resp struct {
@@ -412,8 +453,13 @@ func (e *env) register(role string) acct {
 	if role == auth.RoleTeacher {
 		path = "/auth/register/teacher"
 	}
-	r := e.must(e.do("POST", path, "", map[string]any{"name": "User " + role, "email": email, "password": "secret123"}), 201)
+	r := e.must(e.do("POST", path, "", map[string]any{"name": "User " + role, "email": email, "password": testPassword}), 201)
 	d := r.data()
+	if role == auth.RoleParent {
+		// TT-034: a Parent gets tokens only after verifying the emailed code.
+		code, _ := e.mailer.lastCode(email)
+		d = e.must(e.do("POST", "/auth/verify-email", "", map[string]any{"email": email, "code": code, "password": testPassword}), 200).data()
+	}
 	tok := d["tokens"].(map[string]any)
 	return acct{ID: d["user"].(map[string]any)["id"].(string), Token: tok["access_token"].(string), Refresh: tok["refresh_token"].(string), Email: email}
 }

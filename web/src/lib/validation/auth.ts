@@ -1,4 +1,11 @@
 import { z } from "zod";
+import { PASSWORD_EMAIL_ERROR, passwordError, passwordShapeError } from "./password";
+import { PHONE_ERROR, isValidIndonesianMobile, normalizeIndonesianMobile } from "./phone";
+
+/** True when only the email rule fails (the shape rules are reported on their own). */
+function passwordContainsEmail(password: string, email: string): boolean {
+  return passwordShapeError(password) === null && passwordError(password, email) === PASSWORD_EMAIL_ERROR;
+}
 
 const email = z
   .string()
@@ -12,26 +19,26 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
-// Mirrors backend rules: password 8-72 chars with at least one letter and one digit.
-const password = z
+// Mirrors the backend password policy (TT-034) for UX only; see ./password.ts.
+// The email rule needs the email too, so it runs as an object-level refinement on the form schema.
+export const newPassword = z.string().superRefine((v, ctx) => {
+  const msg = passwordShapeError(v);
+  if (msg) ctx.addIssue({ code: "custom", message: msg });
+});
+
+const phone = z
   .string()
-  .min(8, "Kata sandi minimal 8 karakter.")
-  .max(72, "Kata sandi maksimal 72 karakter.")
-  .regex(/[A-Za-z]/, "Kata sandi harus memuat huruf.")
-  .regex(/[0-9]/, "Kata sandi harus memuat angka.");
+  .trim()
+  .refine((v) => v === "" || isValidIndonesianMobile(v), PHONE_ERROR)
+  .optional();
 
 export const teacherRegisterSchema = z
   .object({
     name: z.string().trim().min(2, "Nama minimal 2 karakter.").max(100, "Nama maksimal 100 karakter."),
     email,
-    password,
+    password: newPassword,
     confirm_password: z.string().min(1, "Ulangi kata sandi."),
-    phone: z
-      .string()
-      .trim()
-      .regex(/^(\+?[0-9]{8,15})?$/, "Nomor telepon belum valid. Contoh: 081234567890")
-      .optional()
-      .or(z.literal("")),
+    phone,
     bio: z.string().trim().max(2000, "Bio maksimal 2000 karakter.").optional().or(z.literal("")),
     expertise: z.array(z.string().trim().min(1)).max(10, "Maksimal 10 keahlian.").optional(),
     terms: z.literal(true, { error: "Setujui syarat dan ketentuan untuk melanjutkan." }),
@@ -46,6 +53,15 @@ export const teacherRegisterSchema = z
       const v = payload.value as { password?: unknown; confirm_password?: unknown } | null | undefined;
       return typeof v?.password === "string" && typeof v?.confirm_password === "string" && v.confirm_password.length > 0;
     },
+  })
+  .refine((v) => !passwordContainsEmail(v.password, v.email), {
+    path: ["password"],
+    message: PASSWORD_EMAIL_ERROR,
+    // Same timing as above: check as soon as both values are present, even with other fields invalid.
+    when(payload) {
+      const v = payload.value as { password?: unknown; email?: unknown } | null | undefined;
+      return typeof v?.password === "string" && typeof v?.email === "string" && v.password.length > 0;
+    },
   });
 export type TeacherRegisterInput = z.infer<typeof teacherRegisterSchema>;
 
@@ -55,7 +71,7 @@ export function toTeacherRegisterBody(v: TeacherRegisterInput) {
     name: v.name,
     email: v.email,
     password: v.password,
-    ...(v.phone ? { phone: v.phone } : {}),
+    ...(v.phone ? { phone: normalizeIndonesianMobile(v.phone) ?? v.phone } : {}),
     ...(v.bio ? { bio: v.bio } : {}),
     ...(v.expertise && v.expertise.length ? { expertise: v.expertise } : {}),
   };

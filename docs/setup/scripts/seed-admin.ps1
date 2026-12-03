@@ -17,10 +17,18 @@ param(
     [Parameter(Mandatory)][string]$Email,
     [string]$AdminId = '',
     [switch]$ConfirmReset,
-    [string]$BackendDir = (Join-Path $PSScriptRoot '..\..\..\backend'),
+    [string]$BackendDir = '',
     [string]$DbHost = '127.0.0.1'
 )
 $script:scriptExit = 1
+# Default BackendDir is resolved here, not in param(): Windows PowerShell 5.1 can leave $PSScriptRoot empty
+# while parameter defaults are bound. The script's own file path is used, so the current directory never matters.
+if ($BackendDir -eq '') {
+    $scriptDir = $PSScriptRoot
+    if (-not $scriptDir -and $MyInvocation.MyCommand.Path) { $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path }
+    if (-not $scriptDir) { "ERROR: cannot determine the script location; pass -BackendDir. Nothing was run."; exit 1 }
+    $BackendDir = [IO.Path]::GetFullPath((Join-Path $scriptDir '..\..\..\backend'))
+}
 & {
     $ErrorActionPreference = 'Stop'
     $dbUrl = "postgres://postgres:postgres@${DbHost}:$Port/${Database}?sslmode=disable"

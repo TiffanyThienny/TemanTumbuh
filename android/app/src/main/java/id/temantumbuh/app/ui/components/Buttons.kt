@@ -17,6 +17,8 @@ import id.temantumbuh.app.ui.theme.TtIconSize
 import id.temantumbuh.app.ui.theme.TtSize
 import id.temantumbuh.app.ui.theme.TtSpacing
 import id.temantumbuh.app.ui.theme.TtTheme
+import androidx.compose.ui.res.stringResource
+import id.temantumbuh.app.R
 
 // Buttons (design-system section 4): min height 48dp (grows with font scale), radius md, labelLarge,
 // horizontal padding 20, optional 20dp leading icon. While [loading] the label is replaced by a
@@ -42,9 +44,10 @@ fun TtButton(
     val guarded = { if (buttonAcceptsClick(enabled, loading)) onClick() }
     // Loading keeps the "enabled" look so the button doesn't flash grey; the click guard blocks repeats.
     val isEnabled = enabled || loading
+    val processing = stringResource(R.string.a11y_processing)
     val a11y = Modifier
         .heightIn(min = TtSize.buttonHeight)
-        .semantics { if (loading) stateDescription = "Memproses" }
+        .semantics { if (loading) stateDescription = processing }
     val padding = PaddingValues(horizontal = TtSpacing.s5, vertical = TtSpacing.s2)
     val shape = MaterialTheme.shapes.medium
     val content: @Composable RowScope.() -> Unit = {

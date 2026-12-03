@@ -30,19 +30,34 @@ object Routes {
     const val SPLASH = "splash"
     const val LOGIN = "login"
     const val REGISTER = "register"
+    /**
+     * Email verification (TT-034); reachable only with an email. `resend` requests a new code once on open (after a
+     * login); `sent=false` (the registration could not send the code) allows a resend at once.
+     */
+    const val VERIFY_EMAIL = "verify-email?email={email}&resend={resend}&sent={sent}"
+    /** In-app Terms & Privacy viewer (TT-034); `tab` 0 = Syarat & Ketentuan, 1 = Kebijakan Privasi. */
+    const val LEGAL = "legal?tab={tab}"
     const val HOME = "home"
     const val LEARN = "learn"
     const val MARKETPLACE = "marketplace"
     const val CONSULT = "consult"
     const val ACCOUNT = "account"
 
-    const val LEARNING = "learning/{category}"
+    /** Learning detail (A-03); `item` (optional) opens a given content key, e.g. from the Belajar path. */
+    const val LEARNING = "learning/{category}?item={item}"
     const val GESTURE = "simulation/gesture"
     const val OBJECT_SIM = "simulation/object"
     const val SUMMARY = "learning/summary/{sessionId}"
+    /** Demo mode: summary of a session kept on the device (no server session exists). */
+    const val LOCAL_SUMMARY = "learning/local-summary/{category}/{done}/{seen}"
     const val HISTORY = "learning-history"
+    /** Full learning history with every filter and sort (TT-030). */
+    const val HISTORY_ALL = "learning-history/all"
+    /** Learning list (path) of one category, opened from the compact Belajar list (TT-030). */
+    const val LEARN_CATEGORY = "learn/{category}"
 
     const val MATERIAL = "materials/{id}"
+    const val MATERIAL_PDF = "materials/pdf?file={file}&title={title}"
     const val LIBRARY = "library"
     const val ORDERS = "orders"
     const val ORDER = "orders/{id}"
@@ -52,18 +67,43 @@ object Routes {
     const val BOOK = "teachers/{teacherId}/book/{serviceId}"
     const val BOOKINGS = "bookings"
     const val BOOKING = "bookings/{id}"
+    /** Date/time picker for a new start time of an existing booking (TT-027 S4; demo: simulated reschedule). */
+    const val RESCHEDULE = "bookings/{id}/reschedule"
+    /**
+     * In-app consultation chat of a booking (TT-031, ADR 0019). Only the booking id is in the route; the session
+     * id is never part of navigation state. Notifications (`CONSULTATION_SESSION_STARTED`) open the booking detail
+     * (`bookings/{id}`), from where the parent starts or joins with an explicit tap.
+     */
+    const val CONSULTATION_CHAT = "bookings/{id}/chat"
     const val NOTIFICATIONS = "notifications"
     const val PROFILE = "account/profile"
     const val PASSWORD = "account/password"
     const val NOTIF_PREFS = "account/notification-preferences"
     const val HELP = "account/help"
+    /** Local child learning profile (TT-027 S5, demo mode, ADR 0007 data rules): new / edit. */
+    const val CHILD_NEW = "account/children/new"
+    const val CHILD_EDIT = "account/children/{id}/edit"
+    /** Premium offer for child profiles (TT-030, ADR 0018 amended); `renew` is accepted but unused since TT-033. */
+    const val PREMIUM = "account/premium?renew={renew}"
 
-    fun learning(category: String) = "learning/$category"
+    fun verifyEmail(email: String, resend: Boolean, sent: Boolean = true) =
+        "verify-email?email=${java.net.URLEncoder.encode(email.trim(), "UTF-8").replace("+", "%20")}&resend=$resend&sent=$sent"
+    fun legal(tab: Int) = "legal?tab=$tab"
+    fun learning(category: String, item: String? = null) =
+        if (item.isNullOrBlank()) "learning/$category" else "learning/$category?item=${java.net.URLEncoder.encode(item, "UTF-8").replace("+", "%20")}"
     fun summary(sessionId: String) = "learning/summary/$sessionId"
+    fun localSummary(category: String, done: Int, seen: Int) = "learning/local-summary/$category/$done/$seen"
     fun material(id: String) = "materials/$id"
+    fun materialPdf(file: String, title: String) =
+        "materials/pdf?file=${java.net.URLEncoder.encode(file, "UTF-8").replace("+", "%20")}&title=${java.net.URLEncoder.encode(title, "UTF-8").replace("+", "%20")}"
     fun order(id: String) = "orders/$id"
     fun checkout(type: String, id: String) = "checkout/$type/$id"
     fun teacher(id: String) = "teachers/$id"
     fun book(teacherId: String, serviceId: String) = "teachers/$teacherId/book/$serviceId"
     fun booking(id: String) = "bookings/$id"
+    fun reschedule(bookingId: String) = "bookings/$bookingId/reschedule"
+    fun consultationChat(bookingId: String) = "bookings/$bookingId/chat"
+    fun childEdit(id: String) = "account/children/$id/edit"
+    fun premium(renew: Boolean = false) = "account/premium?renew=$renew"
+    fun learnCategory(code: String) = "learn/$code"
 }

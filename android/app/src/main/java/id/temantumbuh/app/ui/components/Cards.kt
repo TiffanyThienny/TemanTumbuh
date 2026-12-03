@@ -1,5 +1,6 @@
 package id.temantumbuh.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -24,12 +25,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import id.temantumbuh.app.R
+import id.temantumbuh.app.ui.theme.TtBorderWidth
 import id.temantumbuh.app.ui.theme.TtElevation
 import id.temantumbuh.app.ui.theme.TtIconSize
 import id.temantumbuh.app.ui.theme.TtRadius
 import id.temantumbuh.app.ui.theme.TtSize
 import id.temantumbuh.app.ui.theme.TtSpacing
-import id.temantumbuh.app.ui.theme.TtTheme
+import id.temantumbuh.app.ui.theme.TtTheme
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import id.temantumbuh.app.ui.common.UiText
+import id.temantumbuh.app.ui.common.asString
 
 /** Ownership state shown on a product card; only values the API returns (`access`). */
 enum class OwnershipState { NONE, OWNED, VIA_SUBSCRIPTION }
@@ -87,8 +93,8 @@ fun TtProductCard(
     cover: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val ownershipLabel = when (ownership) {
-        OwnershipState.OWNED -> "Sudah dimiliki"
-        OwnershipState.VIA_SUBSCRIPTION -> "Termasuk langganan"
+        OwnershipState.OWNED -> stringResource(R.string.ownership_owned)
+        OwnershipState.VIA_SUBSCRIPTION -> stringResource(R.string.ownership_subscription)
         OwnershipState.NONE -> null
     }
     val a11y = listOfNotNull(title, subtitle, priceText, ownershipLabel, meta).joinToString(", ")
@@ -97,7 +103,8 @@ fun TtProductCard(
         modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = a11y },
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = TtElevation.level1),
+        elevation = CardDefaults.cardElevation(defaultElevation = TtElevation.level0),
+        border = BorderStroke(TtBorderWidth.hairline, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Box {
             CoverPlaceholder(title, placeholderKey, shape = RoundedCornerShape(topStart = TtRadius.lg, topEnd = TtRadius.lg))
@@ -126,7 +133,8 @@ fun ProductCardSkeleton(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = TtElevation.level1),
+        elevation = CardDefaults.cardElevation(defaultElevation = TtElevation.level0),
+        border = BorderStroke(TtBorderWidth.hairline, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(MaterialTheme.colorScheme.surfaceVariant))
         Column(Modifier.padding(TtSpacing.cardPadding), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
@@ -166,7 +174,8 @@ fun TtStatCard(
 @Composable
 fun RatingStars(rating: Int, modifier: Modifier = Modifier, size: Dp = TtIconSize.sm) {
     val r = rating.coerceIn(0, 5)
-    Row(modifier.clearAndSetSemantics { contentDescription = ratingDescription(r) }, verticalAlignment = Alignment.CenterVertically) {
+    val a11y = ratingDescription(r).asString()
+    Row(modifier.clearAndSetSemantics { contentDescription = a11y }, verticalAlignment = Alignment.CenterVertically) {
         (1..5).forEach { n ->
             Icon(
                 if (n <= r) Icons.Filled.Star else starOutline(),
@@ -179,7 +188,7 @@ fun RatingStars(rating: Int, modifier: Modifier = Modifier, size: Dp = TtIconSiz
 }
 
 /** TalkBack text for a rating (pure, unit-tested). */
-fun ratingDescription(rating: Int): String = "Rating ${rating.coerceIn(0, 5)} dari 5"
+fun ratingDescription(rating: Int): UiText = UiText.res(R.string.rating_a11y, rating.coerceIn(0, 5))
 
 @Composable
 private fun starOutline(): ImageVector = ImageVector.vectorResource(R.drawable.ic_tt_star_outline)
@@ -190,18 +199,19 @@ private fun starOutline(): ImageVector = ImageVector.vectorResource(R.drawable.i
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TtStarRatingInput(rating: Int, onRatingChange: (Int) -> Unit, modifier: Modifier = Modifier, label: String = "Penilaian") {
+fun TtStarRatingInput(rating: Int, onRatingChange: (Int) -> Unit, modifier: Modifier = Modifier, label: String = stringResource(R.string.rating_input_label)) {
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
         FlowRow(Modifier.selectableGroup()) {
             (1..5).forEach { n ->
                 val filled = n <= rating
+                val starLabel = pluralStringResource(R.plurals.rating_star_a11y, n, n)
                 Box(
                     Modifier
                         .sizeIn(minWidth = TtSize.minTouch, minHeight = TtSize.minTouch)
                         .clip(MaterialTheme.shapes.small)
                         .selectable(selected = rating == n, role = Role.RadioButton, onClick = { onRatingChange(n) })
-                        .semantics { contentDescription = "$n bintang" },
+                        .semantics { contentDescription = starLabel },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -213,6 +223,6 @@ fun TtStarRatingInput(rating: Int, onRatingChange: (Int) -> Unit, modifier: Modi
                 }
             }
         }
-        Text(if (rating in 1..5) "$rating dari 5 bintang" else "Belum dipilih", style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText)
+        Text(if (rating in 1..5) stringResource(R.string.rating_value, rating) else stringResource(R.string.rating_none), style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText)
     }
 }

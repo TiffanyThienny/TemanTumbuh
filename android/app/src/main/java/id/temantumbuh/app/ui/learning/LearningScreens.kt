@@ -1,128 +1,438 @@
 package id.temantumbuh.app.ui.learning
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.temantumbuh.app.AppContainer
 import id.temantumbuh.app.R
-import id.temantumbuh.app.domain.formatDateTime
-import id.temantumbuh.app.domain.formatDuration
+import id.temantumbuh.app.data.demo.DateSort
+import id.temantumbuh.app.data.demo.LearningHistoryEntry
+import id.temantumbuh.app.data.demo.ProgressStatus
+import id.temantumbuh.app.domain.JAKARTA
+
 import id.temantumbuh.app.domain.learning.LearningItem
-import id.temantumbuh.app.domain.model.Category
+import id.temantumbuh.app.domain.learning.nextItemKey
+import id.temantumbuh.app.domain.learning.progressLabel
+import id.temantumbuh.app.domain.model.LearningContent
 import id.temantumbuh.app.domain.navigation.Routes
+import id.temantumbuh.app.domain.parseInstant
+import id.temantumbuh.app.domain.simulation.demoObject
 import id.temantumbuh.app.domain.tts.TtsAvailability
 import id.temantumbuh.app.domain.tts.TtsDecision
+import id.temantumbuh.app.domain.tts.PlayButtonState
 import id.temantumbuh.app.ui.common.LoaderViewModel
 import id.temantumbuh.app.ui.common.UiState
 import id.temantumbuh.app.ui.common.adaptiveColumns
 import id.temantumbuh.app.ui.components.*
-import id.temantumbuh.app.ui.home.learningTileColor
+import id.temantumbuh.app.ui.home.CategoryArt
+import id.temantumbuh.app.ui.home.CategoryMark
+import id.temantumbuh.app.ui.home.CelebrationArt
+import id.temantumbuh.app.ui.home.HomeArtSize
+import id.temantumbuh.app.ui.home.ObjectArt
+import id.temantumbuh.app.ui.home.categoryPalette
+import id.temantumbuh.app.ui.home.homeCategoryColumns
+import id.temantumbuh.app.ui.home.homeCategoryLabel
 import id.temantumbuh.app.ui.theme.*
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-// ---------------------------------------------------------------- hub
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import id.temantumbuh.app.ui.common.UiText
+import id.temantumbuh.app.ui.common.asString
+
+private val ID = Locale("id", "ID")
+
+/** Component-internal sizes of the learning screens (not shared design tokens). */
+private object LearnSize {
+    val categoryArt = 72.dp
+    val disc = 56.dp
+    val discArt = 44.dp
+    val ring = 3.dp
+    val itemArt = 132.dp
+    val countingArt = 48.dp
+    val countingDot = 28.dp
+    val playButton = 56.dp
+    val pathLine = 4.dp
+    val dateBlock = 46.dp
+    /** Category mark of the compact Belajar rows. */
+    val rowMark = 40.dp
+    /** Session summary (TT-032): celebration drawing, category mark and stat icon disc. */
+    val celebrationWidth = 176.dp
+    val celebrationHeight = 132.dp
+    val summaryMark = 28.dp
+    val statIcon = 36.dp
+    /** Numeral above the counting pictures: smaller than the default glyph, so the drawing is the focus. */
+    const val NUMBER_GLYPH = 84f
+}
+
+// ================================================================ Belajar hub (TT-030: compact list)
 
 @Composable
 fun LearningHubScreen(container: AppContainer, navigate: (String) -> Unit) {
-    val vm = viewModel { LoaderViewModel { container.learningRepository.categories() } }
-    val state by vm.state.collectAsStateWithLifecycle()
-    var simInfo by rememberSaveable { mutableStateOf(false) }
+    val vm = viewModel { LearningHubViewModel(container) }
+    val s by vm.state.collectAsStateWithLifecycle()
+    var infoCategory by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    // Coming back from a learning detail: show the new progress and history count.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshProgress() }
 
     Column(Modifier.fillMaxSize()) {
-        TtTopBar("Belajar")
-        when (val s = state) {
-            UiState.Loading -> SkeletonList(count = 4)
-            is UiState.Error -> ErrorView(s.message, s.offline, { vm.reload() })
+        when (val cats = s.categories) {
+            UiState.Loading -> { HubHeader(s.childName); SkeletonList(count = 4) }
+            is UiState.Error -> { HubHeader(s.childName); ErrorView(cats.message.asString(), cats.offline, vm::load) }
             is UiState.Success -> {
-                if (s.data.fromCache) OfflineBanner()
-                // Categories come from the server (cached in Room); simulation tiles always carry the badge.
-                val categories: List<Category> = s.data.data.filter { it.code != null }
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val cols = adaptiveColumns(
-                        (maxWidth - TtSpacing.learningScreen * 2).value, TtSize.learningTileMinWidth.value, TtSpacing.cardGap.value,
-                        LocalDensity.current.fontScale,
-                    )
-                    LazyVerticalGrid(
-                        GridCells.Fixed(cols),
-                        contentPadding = PaddingValues(TtSpacing.learningScreen),
-                        horizontalArrangement = Arrangement.spacedBy(TtSpacing.cardGap),
-                        verticalArrangement = Arrangement.spacedBy(TtSpacing.cardGap),
+                if (s.offline) OfflineBanner()
+                ContentWidth(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            .padding(start = TtSpacing.learningScreen, end = TtSpacing.learningScreen, bottom = TtSpacing.s8),
                     ) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column {
-                                Text("Mau belajar apa hari ini?", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-                                Text(
-                                    "Pilih kegiatan, lalu temani si kecil mengikutinya. Ayah/Bunda yang memegang ponselnya.",
-                                    style = MaterialTheme.typography.bodyLarge, color = TtTheme.colors.mutedText,
-                                )
-                            }
+                        HubHeader(s.childName, padded = false)
+                        if (cats.data.isEmpty()) {
+                            EmptyView(stringResource(R.string.learn_no_categories), description = stringResource(R.string.try_later), actionLabel = stringResource(R.string.action_retry), onAction = vm::load)
+                            return@Column
                         }
-                        if (categories.isEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }) { EmptyView("Belum ada kategori belajar.", description = "Coba lagi nanti, ya.") }
-                        }
-                        items(categories, key = { it.id }) { cat ->
-                            LearningTile(
-                                cat.name, categoryGlyph(cat.code), categoryHint(cat.code), learningTileColor(categories.indexOf(cat)),
-                            ) { navigate(Routes.learning(cat.code!!)) }
-                        }
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "sim-header") {
-                            Column(Modifier.padding(top = TtSpacing.s3)) {
-                                SectionTitle("Latihan dengan kamera")
-                                Text(
-                                    "Kamera hanya untuk pratinjau. Hasilnya simulasi, bukan AI sungguhan.",
-                                    style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
-                                )
-                                SimulationBadgeButton(onClick = { simInfo = true })
-                            }
-                        }
-                        item(key = "sim-object") {
-                            LearningTile("Tebak Benda", "🔍", "Mode demo", TtTheme.colors.accentContainer, simulated = true) { navigate(Routes.OBJECT_SIM) }
-                        }
-                        // Gesture is deprecated (ADR 0008): kept and labelled as simulation until it is removed.
-                        item(key = "sim-gesture") {
-                            LearningTile("Gerakan Jari", "✋", "Mode demo", MaterialTheme.colorScheme.tertiaryContainer, simulated = true) { navigate(Routes.GESTURE) }
-                        }
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "history") {
-                            Box(Modifier.padding(top = TtSpacing.s3)) {
-                                TtListGroup(null) {
-                                    TtListRow("Riwayat Belajar", onClick = { navigate(Routes.HISTORY) }, icon = Icons.Filled.DateRange, description = "Lihat sesi yang sudah dilakukan")
+                        Spacer(Modifier.height(TtSpacing.s3))
+                        val validCats = cats.data.filter { it.code != null }
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val cols = homeCategoryColumns(maxWidth.value, TtSpacing.cardGap.value, LocalDensity.current.fontScale)
+                            Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.cardGap)) {
+                                validCats.chunked(cols).forEach { row ->
+                                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(TtSpacing.cardGap)) {
+                                        row.forEach { c ->
+                                            val code = c.code!!
+                                            val name = shortCategoryName(code, c.name).asString()
+                                            LearnCategoryCard(
+                                                code = code,
+                                                name = name,
+                                                count = s.contents[code]?.size,
+                                                failed = code in s.contentErrors,
+                                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                                onOpen = { navigate(Routes.learnCategory(code)) },
+                                                onInfo = { infoCategory = code to name },
+                                            )
+                                        }
+                                        if (row.size < cols) repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
                                 }
                             }
                         }
+                        if (s.contentErrors.isNotEmpty()) {
+                            Spacer(Modifier.height(TtSpacing.s2))
+                            TtBanner(stringResource(R.string.learn_some_failed), BadgeTone.WARNING, actionLabel = stringResource(R.string.action_retry), onAction = vm::retryContents, live = true)
+                        }
+                        Spacer(Modifier.height(TtSpacing.s4))
+                        TtRowGroup {
+                            TtCompactRow(
+                                stringResource(R.string.account_learning_history),
+                                onClick = { navigate(Routes.HISTORY) },
+                                meta = stringResource(R.string.learn_history_meta),
+                                leading = {
+                                    Box(Modifier.size(TtSize.avatar).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(painterResource(R.drawable.ic_tt_school), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                },
+                                trailing = { s.historyCount?.let { Text(pluralStringResource(R.plurals.session_count, it, it), style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText) } },
+                            )
+                        }
+                        Spacer(Modifier.height(TtSpacing.s5))
+                        TtSectionLabel(stringResource(R.string.camera_practice))
+                        Spacer(Modifier.height(TtSpacing.s2))
+                        Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                            CameraPracticeCard(
+                                title = stringResource(R.string.object_guess),
+                                description = stringResource(R.string.object_guess_meta),
+                                leading = { ObjectArt("ball", Modifier.size(TtSize.minTouch)) },
+                                onClick = { navigate(Routes.OBJECT_SIM) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    infoCategory?.let { (code, name) ->
+        AlertDialog(
+            onDismissRequest = { infoCategory = null },
+            title = { Text(name, style = TtTypeA.panelTitle, modifier = Modifier.semantics { heading() }) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                    Text(categoryGuide(code).asString(), style = MaterialTheme.typography.bodyMedium)
+                    Text(categoryParentNote(code).asString(), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
+                }
+            },
+            confirmButton = { TtTextButton(stringResource(R.string.action_understood), onClick = { infoCategory = null }) },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = TtElevation.level0,
+        )
+    }
+}
+
+@Composable
+private fun LearnCategoryCard(
+    code: String,
+    name: String,
+    count: Int?,
+    failed: Boolean,
+    modifier: Modifier = Modifier,
+    onOpen: () -> Unit,
+    onInfo: () -> Unit,
+) {
+    val palette = categoryPalette(code)
+    val countText = if (failed && count == null) stringResource(R.string.not_loaded_yet) else categoryCountText(code, count).asString()
+    val a11y = stringResource(R.string.comma_join, name, countText)
+    Surface(
+        onClick = onOpen,
+        shape = MaterialTheme.shapes.large,
+        color = palette.container.copy(alpha = HomeArtSize.TILE_TINT),
+        border = BorderStroke(TtBorderWidth.hairline, palette.container),
+        modifier = modifier,
+    ) {
+        Column(Modifier.padding(TtSpacing.s3)) {
+            Box(Modifier.fillMaxWidth()) {
+                CategoryArt(code, Modifier.fillMaxWidth().height(HomeArtSize.tileArtHeight).clearAndSetSemantics { })
+                IconButton(
+                    onClick = onInfo,
+                    modifier = Modifier.align(Alignment.TopEnd).size(TtSize.minTouch),
+                ) {
+                    Icon(
+                        Icons.Outlined.Info,
+                        contentDescription = stringResource(R.string.about_x, name),
+                        tint = palette.onContainer,
+                    )
+                }
+            }
+            Spacer(Modifier.height(TtSpacing.s2))
+            Row(
+                Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = a11y },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(start = TtSpacing.s1)) {
+                    Text(name, style = TtTypeA.tileTitle, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(countText, style = MaterialTheme.typography.bodySmall, color = palette.onContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.onContainer)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraPracticeCard(
+    title: String,
+    description: String,
+    leading: @Composable () -> Unit,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(TtBorderWidth.hairline, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(TtSpacing.s4),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3),
+        ) {
+            leading()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                Text(title, style = TtTypeA.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(description, style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText)
+                Spacer(Modifier.height(TtSpacing.s1))
+                SimulationBadge()
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TtTheme.colors.mutedText)
+        }
+    }
+}
+
+@Composable
+private fun HubHeader(childName: String?, padded: Boolean = true) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (padded) TtSpacing.learningScreen else TtSpacing.s0).padding(top = TtSpacing.s5, bottom = TtSpacing.s1)) {
+        Text(stringResource(R.string.learn_title), style = TtTypeA.screenTitle, modifier = Modifier.semantics { heading() })
+        Text(
+            stringResource(R.string.learn_subtitle, childLabel(childName).asString()),
+            style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
+        )
+    }
+}
+
+/** "Benda Sehari-hari" is long for a row: rows use the short in-app label, the category screen the server name. */
+private fun shortCategoryName(code: String, serverName: String): UiText =
+    categoryLabel(code).takeIf { it != UiText.raw(code) } ?: UiText.raw(serverName)
+
+/**
+ * Compact category row (TT-030): mark, name, item count and a chevron open the category's learning list; a
+ * separate 48dp info button expands the description inline (closed by default).
+ */
+@Composable
+private fun CategoryListRow(code: String, name: String, count: Int?, failed: Boolean, onOpen: () -> Unit) {
+    var info by rememberSaveable(code) { mutableStateOf(false) }
+    val countText = if (failed && count == null) stringResource(R.string.not_loaded_yet) else categoryCountText(code, count).asString()
+    val rowA11y = stringResource(R.string.comma_join, name, countText)
+    val infoState = stringResource(if (info) R.string.state_expanded else R.string.state_collapsed)
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = TtSize.listItemMin)
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open_activity_list), onClick = onOpen)
+                    .padding(start = TtSpacing.s4, top = TtSpacing.s2, bottom = TtSpacing.s2)
+                    .clearAndSetSemantics { contentDescription = rowA11y },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CategoryMark(code, Modifier.size(LearnSize.rowMark))
+                Spacer(Modifier.width(TtSpacing.s3))
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = TtTypeA.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(countText, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TtTheme.colors.mutedText)
+            }
+            IconButton(
+                onClick = { info = !info },
+                modifier = Modifier.size(TtSize.minTouch).semantics { stateDescription = infoState },
+            ) {
+                Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.about_x, name), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        if (info) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = TtSpacing.s4, end = TtSpacing.s4, bottom = TtSpacing.s3),
+                verticalArrangement = Arrangement.spacedBy(TtSpacing.s1),
+            ) {
+                Text(categoryGuide(code).asString(), style = MaterialTheme.typography.bodyMedium)
+                Text(categoryParentNote(code).asString(), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
+            }
+        }
+    }
+}
+
+/** "11 kegiatan · 0–10", "26 kegiatan · A–Z" (pure). */
+fun categoryCountText(code: String, count: Int?): UiText {
+    val base = count?.let { activityCount(it) } ?: categoryHint(code)
+    return when (code) {
+        "NUMBER" -> if (count != null && count > 0) UiText.res(R.string.count_range, base, "0–10") else base
+        "LETTER" -> if (count != null && count > 0) UiText.res(R.string.count_range, base, "A–Z") else base
+        else -> base
+    }
+}
+
+// ================================================================ category learning list (TT-030)
+
+/** One category's learning path (opened from the Belajar list): items, progress and "Mulai / Lanjutkan". */
+@Composable
+fun LearningCategoryScreen(container: AppContainer, code: String, onBack: () -> Unit, navigate: (String) -> Unit) {
+    val vm = viewModel(key = "learn-category-$code") { LearningCategoryViewModel(container, code) }
+    val s by vm.state.collectAsStateWithLifecycle()
+    var simInfo by rememberSaveable { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshProgress() }
+
+    Column(Modifier.fillMaxSize()) {
+        TtTopBar(s.name ?: categoryLabel(code).asString(), onBack = onBack)
+        when (val st = s.contents) {
+            UiState.Loading -> SkeletonList(count = 5)
+            is UiState.Error -> ErrorView(st.message.asString(), st.offline, vm::load)
+            is UiState.Success -> {
+                if (st.offline) OfflineBanner()
+                val contents = st.data
+                if (contents.isEmpty()) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        EmptyView(stringResource(R.string.category_empty), description = stringResource(R.string.category_empty_body), actionLabel = stringResource(R.string.action_back), onAction = onBack)
+                    }
+                    return@Column
+                }
+                val keys = contents.map { it.key.ifBlank { it.id } }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    ContentWidth {
+                        Column(Modifier.padding(horizontal = TtSpacing.learningScreen), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                            Text(
+                                stringResource(R.string.category_meta, categoryCountText(code, contents.size).asString(), childLabel(s.childName).asString()),
+                                style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
+                            )
+                            if (code == "OBJECT") SimulationBadgeButton(onClick = { simInfo = true })
+                        }
+                        LearningPath(code, contents, s.statuses) { key -> navigate(Routes.learning(code, key)) }
+                        if (code == "OBJECT") {
+                            Text(
+                                stringResource(R.string.cartoon_note, stringResource(R.string.sim_disclaimer)),
+                                style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText,
+                                modifier = Modifier.padding(horizontal = TtSpacing.learningScreen, vertical = TtSpacing.s2),
+                            )
+                        }
+                    }
+                }
+                Column(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                        .padding(horizontal = TtSpacing.learningScreen, vertical = TtSpacing.s2),
+                    verticalArrangement = Arrangement.spacedBy(TtSpacing.s1),
+                ) {
+                    val started = s.statuses.isNotEmpty()
+                    TtPrimaryButton(
+                        stringResource(if (started) R.string.continue_category else R.string.start_category, categoryLabel(code).asString()),
+                        onClick = { navigate(Routes.learning(code, nextItemKey(keys, s.statuses))) },
+                        modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.PlayArrow,
+                    )
+                    if (code == "OBJECT") {
+                        TtTextButton(stringResource(R.string.camera_practice_sim), onClick = { navigate(Routes.OBJECT_SIM) }, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -131,115 +441,343 @@ fun LearningHubScreen(container: AppContainer, navigate: (String) -> Unit) {
     if (simInfo) SimulationInfoSheet(onDismiss = { simInfo = false })
 }
 
+
+/**
+ * B-style learning path: round discs on a dotted vertical line with staggered indents; the disc ring /
+ * fill shows the local status (Tuntas / Sedang / none). Each row is one >= 64dp touch target.
+ */
 @Composable
-private fun LearningTile(label: String, glyph: String, hint: String, color: Color, simulated: Boolean = false, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = color, contentColor = MaterialTheme.colorScheme.onSurface),
-        modifier = Modifier.fillMaxWidth().heightIn(min = TtSize.learningTileMin)
-            .semantics(mergeDescendants = true) { contentDescription = "$label, $hint" },
+private fun LearningPath(code: String, items: List<LearningContent>, statuses: Map<String, ProgressStatus>, onOpen: (String) -> Unit) {
+    val line = MaterialTheme.colorScheme.primaryContainer
+    val density = LocalDensity.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = TtSpacing.s3)
+            .drawBehind {
+                val x = with(density) { (TtSpacing.s4 + LearnSize.disc / 2).toPx() }
+                val inset = with(density) { (LearnSize.disc / 2).toPx() }
+                val w = with(density) { LearnSize.pathLine.toPx() }
+                drawLine(
+                    line, Offset(x, inset), Offset(x, size.height - inset), w, StrokeCap.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.01f, w * 2.2f)),
+                )
+            },
+        verticalArrangement = Arrangement.spacedBy(TtSpacing.s2),
     ) {
-        Column(Modifier.fillMaxWidth().padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-            Text(glyph, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.clearAndSetSemantics { })
-            Text(label, style = MaterialTheme.typography.titleLarge)
-            Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (simulated) SimulationBadge()
+        items.forEachIndexed { i, content ->
+            val key = content.key.ifBlank { content.id }
+            val status = statuses[key]
+            val text = pathRowText(code, content.display, content.wordId, content.wordEn, content.sentenceId, demoObject(content.key)?.group)
+            val label = progressLabel(status)?.let { stringResource(it) }
+            val subtitle = text.subtitle.asString()
+            val rowA11y = listOfNotNull(text.title, subtitle.takeIf { it.isNotBlank() }, label ?: stringResource(R.string.not_started)).joinToString(", ")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = TtSize.learningControl)
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open_activity)) { onOpen(key) }
+                    .padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s1)
+                    .clearAndSetSemantics {
+                        contentDescription = rowA11y
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.width(pathIndentDp(i).dp))
+                PathDisc(learningArtKey(code, content.key, content.wordId, content.wordEn), text.glyph, status)
+                Spacer(Modifier.width(TtSpacing.s3))
+                Column(Modifier.weight(1f)) {
+                    Text(text.title, style = TtTypeA.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (label != null) {
+                    Spacer(Modifier.width(TtSpacing.s2))
+                    StatusLabel(status!!)
+                }
+            }
         }
     }
 }
 
-// ---------------------------------------------------------------- player
+@Composable
+private fun StatusLabel(status: ProgressStatus) {
+    val color = if (status == ProgressStatus.DONE) TtTheme.colors.success else MaterialTheme.colorScheme.tertiary
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (status == ProgressStatus.DONE) {
+            Icon(Icons.Filled.Check, contentDescription = null, tint = color, modifier = Modifier.size(TtIconSize.sm))
+            Spacer(Modifier.width(TtSpacing.s1 / 2))
+        }
+        Text(progressLabel(status)?.let { stringResource(it) }.orEmpty(), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = color)
+    }
+}
+
+/** Round disc: cartoon art for Benda and the drawn Kosakata words (status ring), otherwise the glyph on a status fill. */
+@Composable
+private fun PathDisc(artKey: String?, glyph: String, status: ProgressStatus?) {
+    val cs = MaterialTheme.colorScheme
+    if (artKey != null) {
+        val ring = when (status) {
+            ProgressStatus.DONE -> cs.primary
+            ProgressStatus.IN_PROGRESS -> cs.tertiary
+            null -> cs.outlineVariant
+        }
+        Box(
+            Modifier.size(LearnSize.disc).background(cs.surface, CircleShape).border(LearnSize.ring, ring, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { ObjectArt(artKey, Modifier.size(LearnSize.discArt)) }
+    } else {
+        val (bg, fg) = when (status) {
+            ProgressStatus.DONE -> cs.primary to cs.onPrimary
+            ProgressStatus.IN_PROGRESS -> cs.tertiaryContainer to cs.onTertiaryContainer
+            null -> cs.surface to cs.onSurface
+        }
+        Box(
+            Modifier.size(LearnSize.disc).background(bg, CircleShape)
+                .then(if (status == null) Modifier.border(TtBorderWidth.hairline, TtTheme.colors.borderStrong, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(glyph, style = TtTypeA.panelTitle, color = fg, maxLines = 1)
+        }
+    }
+}
+
+// ================================================================ Learning detail (A-03)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LearningScreen(container: AppContainer, category: String, onExit: () -> Unit, onFinished: (String) -> Unit) {
-    val vm = viewModel(key = "learn-$category") { LearningViewModel(category, container.learningRepository, container.preferences) }
+fun LearningScreen(
+    container: AppContainer,
+    category: String,
+    onExit: () -> Unit,
+    onFinished: (String) -> Unit,
+    startItem: String? = null,
+    onLocalFinished: ((LocalSessionResult) -> Unit)? = null,
+    onOpenCamera: (() -> Unit)? = null,
+) {
+    val vm = viewModel(key = "learn-$category-${startItem.orEmpty()}") {
+        LearningViewModel(
+            category, container.learningRepository, container.preferences, startItem, container.localLearningProgress(),
+            // TT-030: with demo mode off the session carries the selected (or first) child profile.
+            sessionChild = if (container.demo.children.usesServer) ({ container.demo.children.sessionChildId() }) else null,
+        )
+    }
     val s by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val tts = remember { TtsController(context) }
     DisposableEffect(Unit) { onDispose { tts.shutdown() } }
     val availability by tts.availability.collectAsStateWithLifecycle()
-    var muted by rememberSaveable { mutableStateOf(false) }
-    var slow by rememberSaveable { mutableStateOf(false) }
+    val childName by produceState<String?>(null) { value = container.demo.selectedChild()?.profile?.nickname }
+    val child = childLabel(childName).asString()
 
     LaunchedEffect(s.language) { tts.setLanguage(s.language) }
-    LaunchedEffect(slow) { tts.setRate(if (slow) 0.7f else 0.9f) }
+    // Auto-play on card change (TT-033: no mute or speed toggle any more).
     LaunchedEffect(s.current?.id, s.language, availability) {
-        s.current?.let { if (!muted) tts.speak(it.speech) }
+        s.current?.let { if (TtsDecision.autoPlay(availability)) tts.speak(it.speech) }
     }
     LaunchedEffect(s.finishedSessionId) {
         s.finishedSessionId?.let { if (it.isEmpty()) onExit() else onFinished(it) }
     }
+    LaunchedEffect(s.finishedLocal) {
+        s.finishedLocal?.let { r -> if (onLocalFinished != null) onLocalFinished(r) else onExit() }
+    }
 
     Column(Modifier.fillMaxSize()) {
-        TtTopBar(categoryLabel(category), onBack = onExit, actions = {
-            TextButton(
-                onClick = vm::toggleLanguage,
-                modifier = Modifier.heightIn(min = TtSize.minTouch).semantics {
-                    contentDescription = "Bahasa: ${languageName(s.language)}. ${languageToggleLabel(s.language)}"
-                },
-            ) { Text(if (s.language == "id") "ID → EN" else "EN → ID", style = MaterialTheme.typography.labelLarge) }
-        })
+        DetailHeader(
+            category = category, index = s.index, size = s.items.size, language = s.language,
+            onBack = onExit, onLanguage = vm::setLanguage,
+        )
         when (val st = s.contents) {
             UiState.Loading -> LoadingView()
-            is UiState.Error -> ErrorView(st.message, st.offline, vm::load)
+            is UiState.Error -> ErrorView(st.message.asString(), st.offline, vm::load)
             is UiState.Success -> {
                 if (st.offline) OfflineBanner()
                 val item = s.current
                 if (st.data.isEmpty() || item == null) {
                     // Scrollable: in landscape with a large font the empty state is taller than the screen.
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        EmptyView("Belum ada konten untuk kategori ini.", description = "Coba kategori lain dulu, ya.", actionLabel = "Kembali", onAction = onExit)
+                        EmptyView(stringResource(R.string.no_content_category), description = stringResource(R.string.category_empty_body), actionLabel = stringResource(R.string.action_back), onAction = onExit)
                     }
                 } else {
+                    val done = item.id in s.completed
+                    val next = s.items.getOrNull(s.index + 1)
+                    val prev = s.items.getOrNull(s.index - 1)
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TtSpacing.learningScreen),
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                            .padding(horizontal = TtSpacing.learningScreen, vertical = TtSpacing.s2),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(TtSpacing.s4),
+                        verticalArrangement = Arrangement.spacedBy(TtSpacing.s3),
                     ) {
-                        Column(Modifier.widthIn(max = TtSize.contentMaxWidth), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-                            TtBanner("Tips: ${parentHint(category)}", BadgeTone.INFO)
-                            TtsDecision.notice(availability)?.let { TtBanner(it, BadgeTone.WARNING, live = true) }
-                            if (s.trackingUnavailable) TtBanner("Progres sesi belum tersimpan saat ini. Belajar tetap bisa dilanjutkan.", BadgeTone.NEUTRAL, live = true)
-                        }
-                        LearningCard(item)
-                        AudioControls(
-                            ready = availability == TtsAvailability.Ready,
-                            muted = muted, slow = slow,
+                        // TT-030 compact layout: the drawing first, audio right under it, then the question.
+                        LearningCard(
+                            item,
+                            play = TtsDecision.playButton(availability),
                             onPlay = { if (tts.speak(item.speech)) vm.audioPlayed() },
-                            onMuted = { muted = it; if (it) tts.stop() },
-                            onSlow = { slow = it },
                         )
                         if (category == "NUMBER") {
-                            Text("Berapa jumlahnya?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                            Text(stringResource(R.string.how_many), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3, Alignment.CenterHorizontally),
-                                verticalArrangement = Arrangement.spacedBy(TtSpacing.s3),
+                                verticalArrangement = Arrangement.spacedBy(TtSpacing.s2),
                             ) {
                                 vm.choicesFor(item).forEach { choice ->
+                                    val answerA11y = stringResource(R.string.answer_a11y, choice)
                                     OutlinedButton(
                                         onClick = { vm.answer(choice) },
-                                        modifier = Modifier.sizeIn(minWidth = TtSize.learningChoice, minHeight = TtSize.learningChoice)
-                                            .semantics { contentDescription = "Jawaban $choice" },
+                                        modifier = Modifier.sizeIn(minWidth = TtSize.learningChoice, minHeight = TtSize.learningControl)
+                                            .semantics { contentDescription = answerA11y },
                                         shape = MaterialTheme.shapes.large,
-                                        border = androidx.compose.foundation.BorderStroke(TtBorderWidth.strong, MaterialTheme.colorScheme.primary),
+                                        border = BorderStroke(TtBorderWidth.strong, MaterialTheme.colorScheme.primary),
                                         contentPadding = PaddingValues(TtSpacing.s2),
                                     ) { Text(choice, style = TtLearningType.choice) }
                                 }
                             }
-                        } else {
-                            TtPrimaryButton(
-                                "Sudah bisa!", onClick = vm::markCompleted, leadingIcon = Icons.Filled.Check,
-                                modifier = Modifier.widthIn(max = TtSize.formMaxWidth).fillMaxWidth().heightIn(min = TtSize.learningControl),
-                            )
                         }
-                        FeedbackText(s.feedback)
-                        ProgressRow(s.index, s.items.size, onPrev = { vm.go(-1) }, onNext = { vm.go(1) })
-                        TtSecondaryButton(
-                            "Selesai belajar", onClick = vm::finish, loading = s.finishing,
-                            modifier = Modifier.widthIn(max = TtSize.formMaxWidth).fillMaxWidth(),
-                        )
+                        FeedbackText(s.feedback, doneText = doneMessage(itemLabel(item), next?.let { itemLabel(it) }, UiText.raw(child)).asString())
+                        Column(Modifier.widthIn(max = TtSize.contentMaxWidth), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                            TtsDecision.notice(availability)?.let { TtBanner(it.asString(), BadgeTone.WARNING, live = true) }
+                            if (s.trackingUnavailable) TtBanner(stringResource(R.string.tracking_unavailable), BadgeTone.NEUTRAL, live = true)
+                        }
+                        GuidancePanel(category, item, child)
+                        if (category == "OBJECT" && onOpenCamera != null) {
+                            Column(Modifier.widthIn(max = TtSize.contentMaxWidth).fillMaxWidth()) {
+                                SimulationBadge()
+                                TtTextButton(stringResource(R.string.camera_practice_object), onClick = onOpenCamera)
+                            }
+                        }
+                        if (s.localMode) {
+                            Row(Modifier.widthIn(max = TtSize.contentMaxWidth).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                TtSimulatedTag()
+                                Spacer(Modifier.width(TtSpacing.s2))
+                                Text(stringResource(R.string.demo_progress_local), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
+                            }
+                        }
+                    }
+                    DetailFooter(
+                        prevLabel = prev?.let { shortItemLabel(it.glyph, it.word) },
+                        nextLabel = next?.let { shortItemLabel(it.glyph, it.word) },
+                        done = done, finishing = s.finishing,
+                        onPrev = { vm.go(-1) }, onNext = { vm.go(1) }, onDone = vm::markCompleted, onFinish = vm::finish,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Label of an item in sentences ("H", "3", "Apel"). */
+private fun itemLabel(item: LearningItem): String = shortItemLabel(item.glyph, item.word)
+
+@Composable
+private fun DetailHeader(category: String, index: Int, size: Int, language: String, onBack: () -> Unit, onLanguage: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+            .padding(start = TtSpacing.s1, end = TtSpacing.s4, top = TtSpacing.s1, bottom = TtSpacing.s1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
+        Column(Modifier.weight(1f).padding(end = TtSpacing.s3)) {
+            Text(
+                if (size > 0) "${categoryLabel(category).asString()} · ${progressText(index, size).asString()}" else categoryLabel(category).asString(),
+                style = MaterialTheme.typography.labelLarge, color = TtTheme.colors.mutedText,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
+            )
+            Spacer(Modifier.height(TtSpacing.s1))
+            TtProgressBar(progressFraction(index, size), height = TtSpacing.s1)
+        }
+        TtSegmented(
+            listOf("ID", "EN"), if (language == "en") 1 else 0,
+            onSelect = { onLanguage(if (it == 1) "en" else "id") },
+            groupLabel = stringResource(R.string.language_a11y, languageName(language).asString()), fill = false,
+        )
+    }
+}
+
+@Composable
+private fun DetailFooter(
+    prevLabel: String?,
+    nextLabel: String?,
+    done: Boolean,
+    finishing: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onDone: () -> Unit,
+    onFinish: () -> Unit,
+) {
+    val divider = MaterialTheme.colorScheme.outlineVariant
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+            .drawBehind { drawLine(divider, Offset.Zero, Offset(size.width, 0f), 1f) }
+            .padding(start = TtSpacing.learningScreen, end = TtSpacing.learningScreen, top = TtSpacing.s2, bottom = TtSpacing.s1),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.widthIn(max = TtSize.contentMaxWidth).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+            NavButton(prevLabel, isNext = false, onClick = onPrev, modifier = Modifier.weight(1f))
+            val doneState = stringResource(if (done) R.string.marked_done_state else R.string.not_done_state)
+            TtButton(
+                stringResource(if (done) R.string.progress_done else R.string.mark_done),
+                onClick = onDone,
+                variant = if (done) TtButtonVariant.SECONDARY else TtButtonVariant.PRIMARY,
+                leadingIcon = if (done) Icons.Filled.Check else null,
+                modifier = Modifier.weight(2f).heightIn(min = TtSize.learningControl)
+                    .semantics { stateDescription = doneState },
+            )
+            NavButton(nextLabel, isNext = true, onClick = onNext, modifier = Modifier.weight(1f))
+        }
+        TtTextButton(stringResource(R.string.done_for_today), onClick = onFinish, loading = finishing)
+    }
+}
+
+@Composable
+private fun NavButton(label: String?, isNext: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val desc = when {
+        label == null -> stringResource(if (isNext) R.string.next_none else R.string.prev_none)
+        isNext -> stringResource(R.string.next_x, label)
+        else -> stringResource(R.string.prev_x, label)
+    }
+    OutlinedButton(
+        onClick = onClick,
+        enabled = label != null,
+        modifier = modifier.heightIn(min = TtSize.learningControl).semantics { contentDescription = desc },
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(TtBorderWidth.simulation, if (label != null) MaterialTheme.colorScheme.primary else TtTheme.colors.disabledText),
+        contentPadding = PaddingValues(horizontal = TtSpacing.s1),
+    ) {
+        if (!isNext) Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
+        Text(label.orEmpty(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (isNext) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+    }
+}
+
+/** Sage panel "Cara memandu {child}": collapsed to one row by default (TT-030), the steps open on tap. */
+@Composable
+private fun GuidancePanel(category: String, item: LearningItem, child: String) {
+    val cs = MaterialTheme.colorScheme
+    var open by rememberSaveable(category) { mutableStateOf(false) }
+    val openState = stringResource(if (open) R.string.state_expanded else R.string.state_collapsed)
+    Column(
+        Modifier.widthIn(max = TtSize.contentMaxWidth).fillMaxWidth()
+            .background(cs.secondaryContainer, MaterialTheme.shapes.large),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = TtSize.minTouch)
+                .clickable(role = Role.Button, onClickLabel = stringResource(if (open) R.string.steps_close else R.string.steps_open)) { open = !open }
+                .padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s2)
+                .semantics(mergeDescendants = true) { stateDescription = openState },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.how_to_guide, child), style = TtTypeA.tileTitle, color = cs.onSecondaryContainer, modifier = Modifier.weight(1f).semantics { heading() })
+            Icon(
+                if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = null, tint = cs.onSecondaryContainer,
+            )
+        }
+        if (open) {
+            Column(Modifier.padding(start = TtSpacing.s4, end = TtSpacing.s4, bottom = TtSpacing.s3), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                parentSteps(category, item.glyph, item.word, UiText.raw(child)).forEachIndexed { i, step ->
+                    Row(Modifier.semantics(mergeDescendants = true) {}) {
+                        Text("${i + 1}.", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = cs.onSecondaryContainer, modifier = Modifier.width(TtSpacing.s5))
+                        Text(step.asString(), style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
                     }
                 }
             }
@@ -247,84 +785,100 @@ fun LearningScreen(container: AppContainer, category: String, onExit: () -> Unit
     }
 }
 
-/** Play / auto-sound / slow controls: 64dp each with a visible label (not icon-only). */
+/**
+ * Audio bar under the drawing (TT-030; TT-033 removed the mute and speed toggles): one prominent "Putar suara"
+ * (>= 48dp, disabled while no voice is available).
+ */
 @Composable
-private fun AudioControls(ready: Boolean, muted: Boolean, slow: Boolean, onPlay: () -> Unit, onMuted: (Boolean) -> Unit, onSlow: (Boolean) -> Unit) {
-    // Each control gets an equal share of the row (weight, not fill): without it the Row measured the
-    // labels one after another, and from font scale 1.3 on a 320dp phone the third 64dp control was
-    // squeezed (smaller touch target, clipped label).
-    Row(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s5, Alignment.CenterHorizontally), verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
-        LabeledControl("Putar suara", Modifier.weight(1f, fill = false)) {
-            FilledIconButton(
-                onClick = onPlay, enabled = ready, modifier = Modifier.size(TtSize.learningControl),
-            ) { Icon(Icons.Filled.PlayArrow, contentDescription = if (ready) "Putar suara" else "Putar suara, belum tersedia", modifier = Modifier.size(TtIconSize.xl)) }
-        }
-        LabeledControl(if (muted) "Suara otomatis mati" else "Suara otomatis", Modifier.weight(1f, fill = false)) {
-            FilledTonalIconToggleButton(
-                checked = !muted, onCheckedChange = { on -> onMuted(!on) },
-                modifier = Modifier.size(TtSize.learningControl).semantics { stateDescription = if (muted) "Mati" else "Nyala" },
-            ) {
-                Icon(
-                    ImageVector.vectorResource(if (muted) R.drawable.ic_tt_volume_off else R.drawable.ic_tt_volume_up),
-                    contentDescription = "Suara otomatis", modifier = Modifier.size(TtIconSize.xl),
-                )
-            }
-        }
-        LabeledControl(if (slow) "Pelan" else "Kecepatan normal", Modifier.weight(1f, fill = false)) {
-            FilledTonalIconToggleButton(
-                checked = slow, onCheckedChange = onSlow,
-                modifier = Modifier.size(TtSize.learningControl).semantics { stateDescription = if (slow) "Pelan" else "Normal" },
-            ) { Icon(ImageVector.vectorResource(R.drawable.ic_tt_slow), contentDescription = "Suara pelan", modifier = Modifier.size(TtIconSize.xl)) }
-        }
-    }
-}
-
-@Composable
-private fun LabeledControl(label: String, modifier: Modifier = Modifier, control: @Composable () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier.widthIn(min = TtSize.learningControl, max = TtSize.learningTileMinWidth)) {
-        control()
-        Spacer(Modifier.height(TtSpacing.s1))
-        // The control itself carries the accessible name; the visible label is not read twice.
-        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, modifier = Modifier.clearAndSetSemantics { })
-    }
-}
-
-@Composable
-private fun ProgressRow(index: Int, size: Int, onPrev: () -> Unit, onNext: () -> Unit) {
-    Column(Modifier.widthIn(max = TtSize.formMaxWidth).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        LinearProgressIndicator(
-            progress = { progressFraction(index, size) },
-            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-        )
-        Spacer(Modifier.height(TtSpacing.s3))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s4)) {
-            FilledTonalIconButton(onClick = onPrev, enabled = index > 0, modifier = Modifier.size(TtSize.learningControl)) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Sebelumnya", modifier = Modifier.size(TtIconSize.xl))
-            }
-            Text(progressText(index, size), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            FilledTonalIconButton(onClick = onNext, enabled = index < size - 1, modifier = Modifier.size(TtSize.learningControl)) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Berikutnya", modifier = Modifier.size(TtIconSize.xl))
-            }
-        }
-    }
-}
-
-@Composable
-private fun LearningCard(item: LearningItem) {
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = TtElevation.level1),
-        modifier = Modifier.widthIn(max = TtSize.contentMaxWidth).fillMaxWidth()
-            .semantics(mergeDescendants = true) { contentDescription = listOf(item.glyph, item.word).filter { it.isNotBlank() }.joinToString(" ") },
+private fun AudioBar(play: PlayButtonState, onPlay: () -> Unit) {
+    val playA11y = stringResource(if (play == PlayButtonState.READY) R.string.play_sound else R.string.play_sound_unavailable)
+    Button(
+        onClick = onPlay, enabled = play == PlayButtonState.READY,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = TtTheme.colors.disabledContainer, disabledContentColor = TtTheme.colors.disabledText,
+        ),
+        shape = TtPillShape,
+        contentPadding = PaddingValues(horizontal = TtSpacing.s5),
+        modifier = Modifier.heightIn(min = TtSize.listItemMin)
+            .semantics { contentDescription = playA11y },
     ) {
-        Column(Modifier.fillMaxWidth().padding(TtSpacing.s6), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (item.glyph.isNotEmpty()) LearningGlyph(item.glyph)
-            if (item.pictures.isNotEmpty()) Text(item.pictures, style = TtLearningType.picture, textAlign = TextAlign.Center)
-            Text(item.word, style = TtLearningType.word, textAlign = TextAlign.Center)
-            item.sentence?.let { Text(it, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center) }
+        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(TtIconSize.lg))
+        Spacer(Modifier.width(TtSpacing.s1))
+        Text(stringResource(R.string.play_sound), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+}
+
+/**
+ * Learning card (TT-030 compact): the drawing is the focus (counting pictures for numbers, the cartoon for Benda
+ * and the eight Kosakata words (TT-033),
+ * otherwise the big glyph), then the word, the sentence only when it adds something, and the audio bar.
+ * Benda never shows the API emoji.
+ */
+@Composable
+private fun LearningCard(
+    item: LearningItem,
+    play: PlayButtonState,
+    onPlay: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = cs.surface,
+        border = BorderStroke(TtBorderWidth.hairline, cs.outlineVariant),
+        modifier = Modifier.widthIn(max = TtSize.contentMaxWidth).fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s3),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(TtSpacing.s2),
+        ) {
+            val sentence = cardSentence(item.word, item.sentence)
+            Column(
+                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+                    contentDescription = listOf(item.glyph, item.word, sentence.orEmpty()).filter { it.isNotBlank() }.joinToString(". ")
+                },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val qty = if (showsPictures(item.categoryCode)) countingQuantity(item.glyph) else 0
+                val artKey = learningArtKey(item.categoryCode, item.key, item.word)
+                when {
+                    artKey != null -> ObjectArt(artKey, Modifier.size(LearnSize.itemArt))
+                    qty > 0 -> {
+                        LearningGlyph(item.glyph, baseSize = LearnSize.NUMBER_GLYPH)
+                        CountingPictures(qty, countingArtKey(item.sentence))
+                    }
+                    item.glyph.isNotEmpty() -> LearningGlyph(item.glyph)
+                }
+                Text(item.word, style = TtTypeA.learningWord, textAlign = TextAlign.Center)
+                sentence?.let {
+                    Text(it, style = MaterialTheme.typography.bodyLarge, color = TtTheme.colors.mutedText, textAlign = TextAlign.Center)
+                }
+            }
+            AudioBar(play, onPlay)
+        }
+    }
+}
+
+/**
+ * Counting pictures of a number card, drawn (cartoon of the counted object, or neutral dots): never the
+ * API emoji. Decorative; the card text says the number and the object.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CountingPictures(quantity: Int, artKey: String?) {
+    val cs = MaterialTheme.colorScheme
+    FlowRow(
+        Modifier.fillMaxWidth().padding(vertical = TtSpacing.s2).clearAndSetSemantics { },
+        horizontalArrangement = Arrangement.spacedBy(TtSpacing.s1, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(TtSpacing.s1),
+    ) {
+        repeat(quantity) {
+            if (artKey != null) ObjectArt(artKey, Modifier.size(LearnSize.countingArt))
+            else Box(
+                Modifier.padding(TtSpacing.s1).size(LearnSize.countingDot)
+                    .background(cs.primaryContainer, CircleShape).border(TtBorderWidth.strong, cs.primary, CircleShape),
+            )
         }
     }
 }
@@ -334,10 +888,10 @@ private fun LearningCard(item: LearningItem) {
  * "numbers" at large font scales or on narrow phones.
  */
 @Composable
-fun LearningGlyph(glyph: String, modifier: Modifier = Modifier) {
+fun LearningGlyph(glyph: String, modifier: Modifier = Modifier, baseSize: Float = GLYPH_BASE_SIZE) {
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val density = LocalDensity.current
-        val sizeDp = learningGlyphSizeDp(maxWidth.value, glyph, density.fontScale)
+        val sizeDp = learningGlyphSizeDp(maxWidth.value, glyph, density.fontScale, baseSize)
         val fontSize = with(density) { sizeDp.dp.toSp() }
         val ratio = TtLearningType.glyph.lineHeight.value / TtLearningType.glyph.fontSize.value
         Text(
@@ -352,111 +906,440 @@ fun LearningGlyph(glyph: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FeedbackText(f: Feedback) {
+private fun FeedbackText(f: Feedback, doneText: String) {
+    val tryAgain = stringResource(R.string.try_again_count)
     val (text, icon) = when (f) {
         Feedback.NONE -> return
-        Feedback.CORRECT -> "Hebat! Jawabannya benar." to Icons.Filled.Star
-        Feedback.TRY_AGAIN -> "Coba lagi, ya. Hitung pelan-pelan bersama." to Icons.Filled.Refresh
+        Feedback.CORRECT -> doneText to Icons.Filled.Star
+        Feedback.TRY_AGAIN -> tryAgain to Icons.Filled.Refresh
     }
     val correct = f == Feedback.CORRECT
     Surface(
         color = if (correct) TtTheme.colors.successContainer else MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = if (correct) TtTheme.colors.onSuccessContainer else MaterialTheme.colorScheme.onTertiaryContainer,
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier.widthIn(max = TtSize.contentMaxWidth),
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.widthIn(max = TtSize.contentMaxWidth).fillMaxWidth(),
     ) {
-        Row(Modifier.padding(TtSpacing.s4).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(TtSpacing.s3).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(TtIconSize.lg))
             Spacer(Modifier.width(TtSpacing.s2))
-            Text(text, style = MaterialTheme.typography.titleLarge)
+            Text(text, style = MaterialTheme.typography.titleSmall)
         }
     }
 }
 
-// ---------------------------------------------------------------- summary / history
+// ================================================================ summaries
+
+/** One small stat tile of a summary: icon, value and label (TT-032). */
+private data class SummaryStat(val icon: ImageVector, val value: String, val label: String)
+
+/** Demo mode: summary of a learning visit kept on the device (no server session exists). */
+@Composable
+fun LocalSessionSummaryScreen(
+    container: AppContainer,
+    category: String,
+    done: Int,
+    seen: Int,
+    onAgain: (category: String) -> Unit,
+    onLearnHub: () -> Unit,
+    onHome: () -> Unit,
+    onHistory: () -> Unit,
+) {
+    val childName by produceState<String?>(null) { value = container.demo.selectedChild()?.profile?.nickname }
+    Column(Modifier.fillMaxSize()) {
+        TtTopBar(stringResource(R.string.learning_summary_title), onBack = onHome)
+        SummaryBody(
+            child = childLabel(childName).asString(),
+            categoryCodes = listOf(category),
+            stats = listOf(
+                SummaryStat(Icons.Filled.Check, done.toString(), stringResource(R.string.summary_stat_done)),
+                SummaryStat(ImageVector.vectorResource(R.drawable.ic_tt_visibility), seen.toString(), stringResource(R.string.summary_stat_opened)),
+            ),
+            // TT-029: "Belajar lagi" reopens this category; an unknown one gets a message and a way back to Belajar.
+            again = repeatCategory(listOf(category)),
+            onAgain = onAgain, onLearnHub = onLearnHub, onHome = onHome, onHistory = onHistory,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TtSimulatedTag()
+                Spacer(Modifier.width(TtSpacing.s2))
+                Text(stringResource(R.string.summary_demo_note), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
+            }
+        }
+    }
+}
 
 @Composable
-fun SessionSummaryScreen(container: AppContainer, sessionId: String, onAgain: () -> Unit, onHome: () -> Unit) {
+fun SessionSummaryScreen(
+    container: AppContainer,
+    sessionId: String,
+    onAgain: (category: String) -> Unit,
+    onLearnHub: () -> Unit,
+    onHome: () -> Unit,
+    onHistory: () -> Unit,
+) {
     val vm = viewModel(key = "session-$sessionId") { LoaderViewModel { container.learningRepository.session(sessionId) } }
     val state by vm.state.collectAsStateWithLifecycle()
     var simInfo by rememberSaveable { mutableStateOf(false) }
+    val childName by produceState<String?>(null) { value = container.demo.selectedChild()?.profile?.nickname }
     Column(Modifier.fillMaxSize()) {
-        TtTopBar("Ringkasan Sesi", onBack = onHome)
+        TtTopBar(stringResource(R.string.session_summary_title), onBack = onHome)
         StateContent(state, onRetry = { vm.reload() }) { ses ->
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TtSpacing.learningScreen),
-                verticalArrangement = Arrangement.spacedBy(TtSpacing.s3),
+            SummaryBody(
+                child = childLabel(childName).asString(),
+                categoryCodes = ses.categoryCodes,
+                stats = listOf(
+                    SummaryStat(ImageVector.vectorResource(R.drawable.ic_tt_schedule), durationText(ses.durationSeconds), stringResource(R.string.summary_stat_duration)),
+                    SummaryStat(Icons.Filled.Check, ses.activitiesCompleted.toString(), stringResource(R.string.summary_stat_done)),
+                    SummaryStat(Icons.Filled.Refresh, ses.activitiesAttempted.toString(), stringResource(R.string.summary_stat_tried)),
+                ),
+                // TT-029: reopen the session's learning category; without one (camera simulation) open Belajar.
+                again = repeatCategory(ses.categoryCodes),
+                fallbackToHub = true,
+                onAgain = onAgain, onLearnHub = onLearnHub, onHome = onHome, onHistory = onHistory,
             ) {
-                TtCard(color = MaterialTheme.colorScheme.tertiaryContainer) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(TtIconSize.xl))
-                        Spacer(Modifier.width(TtSpacing.s2))
-                        Text("Sesi selesai!", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.semantics { heading() })
-                    }
-                    Spacer(Modifier.height(TtSpacing.s2))
-                    Text(
-                        "Terima kasih sudah menemani si kecil. Beri pujian untuk usahanya hari ini!",
-                        style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
-                    Spacer(Modifier.height(TtSpacing.s2))
-                    Text("Durasi: ${formatDuration(ses.durationSeconds)}", color = MaterialTheme.colorScheme.onTertiaryContainer)
-                    Text("Kategori: ${ses.categoryCodes.joinToString { categoryLabel(it) }.ifBlank { "-" }}", color = MaterialTheme.colorScheme.onTertiaryContainer)
+                if (ses.simulatedEvents > 0) {
+                    Text(stringResource(R.string.summary_simulated, ses.simulatedEvents), style = MaterialTheme.typography.bodyMedium)
+                    SimulationBadgeButton(onClick = { simInfo = true })
                 }
-                TtCard {
-                    SummaryRow(true, "Aktivitas selesai: ${ses.activitiesCompleted}")
-                    SummaryRow(false, "Aktivitas dicoba: ${ses.activitiesAttempted}")
-                    if (ses.simulatedEvents > 0) {
-                        Spacer(Modifier.height(TtSpacing.s1))
-                        Text("Latihan simulasi: ${ses.simulatedEvents}", style = MaterialTheme.typography.bodyLarge)
-                        SimulationBadgeButton(onClick = { simInfo = true })
-                    }
-                }
-                TtPrimaryButton("Belajar lagi", onClick = onAgain, modifier = Modifier.fillMaxWidth())
-                TtSecondaryButton("Kembali ke Beranda", onClick = onHome, modifier = Modifier.fillMaxWidth())
             }
         }
     }
     if (simInfo) SimulationInfoSheet(onDismiss = { simInfo = false })
 }
 
+/**
+ * Shared summary layout (TT-032): drawn celebration, headline, an encouraging line for the parent, the
+ * categories with their marks, stat tiles, a short tip, then "Belajar lagi" (primary), "Kembali ke Beranda"
+ * (secondary) and "Lihat riwayat belajar". [fallbackToHub]: without a learning category "Belajar lagi" opens the
+ * Belajar list; otherwise a notice and "Kembali ke Belajar" are shown.
+ */
 @Composable
-private fun SummaryRow(done: Boolean, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = TtSpacing.s1)) {
-        Icon(if (done) Icons.Filled.Check else Icons.Filled.Refresh, contentDescription = null, tint = if (done) TtTheme.colors.success else MaterialTheme.colorScheme.secondary)
-        Spacer(Modifier.width(TtSpacing.s2)); Text(text, style = MaterialTheme.typography.bodyLarge)
+private fun SummaryBody(
+    child: String,
+    categoryCodes: List<String>,
+    stats: List<SummaryStat>,
+    again: String?,
+    onAgain: (String) -> Unit,
+    onLearnHub: () -> Unit,
+    onHome: () -> Unit,
+    onHistory: () -> Unit,
+    fallbackToHub: Boolean = false,
+    extra: @Composable ColumnScope.() -> Unit = {},
+) {
+    ContentWidth(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = TtSpacing.learningScreen, vertical = TtSpacing.s3),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(TtSpacing.s3),
+        ) {
+            CelebrationArt(Modifier.size(LearnSize.celebrationWidth, LearnSize.celebrationHeight).clearAndSetSemantics { })
+            Text(
+                stringResource(R.string.session_done), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                stringResource(R.string.summary_thanks, child), style = MaterialTheme.typography.bodyLarge,
+                color = TtTheme.colors.mutedText, textAlign = TextAlign.Center,
+            )
+            if (categoryCodes.isNotEmpty()) SummaryCategories(categoryCodes)
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                stats.forEach { SummaryStatTile(it, Modifier.weight(1f).fillMaxHeight()) }
+            }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) { extra() }
+            TtGuidanceStrip(stringResource(R.string.summary_parent_tip, child), Modifier.fillMaxWidth())
+            Spacer(Modifier.height(TtSpacing.s1))
+            when {
+                again != null -> TtPrimaryButton(stringResource(R.string.learn_again), onClick = { onAgain(again) }, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.PlayArrow)
+                fallbackToHub -> TtPrimaryButton(stringResource(R.string.learn_again), onClick = onLearnHub, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.PlayArrow)
+                else -> {
+                    TtBanner(stringResource(R.string.learning_not_found), BadgeTone.WARNING)
+                    TtPrimaryButton(stringResource(R.string.back_to_learn), onClick = onLearnHub, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            TtSecondaryButton(stringResource(R.string.back_to_home), onClick = onHome, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.Home)
+            TtTextButton(stringResource(R.string.view_learning_history), onClick = onHistory, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** The session's categories, each with its mark ("Kategori: Benda" for TalkBack). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SummaryCategories(codes: List<String>) {
+    val names = codes.map { homeCategoryLabel(it).asString() }
+    val a11y = stringResource(R.string.summary_categories, names.joinToString())
+    FlowRow(
+        Modifier.clearAndSetSemantics { contentDescription = a11y },
+        horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(TtSpacing.s1),
+    ) {
+        codes.zip(names).forEach { (code, name) ->
+            val palette = categoryPalette(code)
+            Row(
+                Modifier.background(palette.container, TtPillShape).padding(start = TtSpacing.s1, end = TtSpacing.s3, top = TtSpacing.s1, bottom = TtSpacing.s1),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CategoryMark(code, Modifier.size(LearnSize.summaryMark))
+                Spacer(Modifier.width(TtSpacing.s2))
+                Text(name, style = TtTypeA.rowTitle, color = palette.onContainer)
+            }
+        }
     }
 }
 
 @Composable
+private fun SummaryStatTile(stat: SummaryStat, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val a11y = stringResource(R.string.summary_stat_a11y, stat.label, stat.value)
+    Surface(shape = MaterialTheme.shapes.large, color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer, modifier = modifier) {
+        Column(
+            Modifier.clearAndSetSemantics { contentDescription = a11y }.padding(horizontal = TtSpacing.s2, vertical = TtSpacing.s3),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(TtSpacing.s1),
+        ) {
+            Box(Modifier.size(LearnSize.statIcon).background(cs.surface, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(stat.icon, contentDescription = null, tint = cs.primary, modifier = Modifier.size(TtIconSize.md))
+            }
+            Text(stat.value, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), textAlign = TextAlign.Center)
+            Text(stat.label, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** "2 menit 5 detik" / "45 detik" (the duration of a server session). */
+@Composable
+private fun durationText(seconds: Long?): String {
+    val s = seconds ?: return "-"
+    val m = s / 60
+    return if (m > 0) stringResource(R.string.duration_min_sec, m.toInt(), (s % 60).toInt()) else stringResource(R.string.duration_sec, s.toInt())
+}
+
+// ================================================================ history (A-04)
+
+/** Short month name in the app language (AppLocale, TT-030 A2). */
+private val monthFmt get() = DateTimeFormatter.ofPattern("MMM", id.temantumbuh.app.domain.AppLocale.locale)
+
+/** Copy of the history screens, kept together (string resources, TT-030 A2). */
+private object HistoryCopy {
+    val TITLE = R.string.account_learning_history
+    val TITLE_ALL = R.string.history_title_all
+    val RECENT = R.string.history_recent
+    val DATE = R.string.filter_date
+    val CLEAR_DATE = R.string.history_clear_date
+    val ALL_CATEGORIES = R.string.all_categories
+    val ALL_CHILDREN = R.string.all_children
+    val CATEGORY = R.string.filter_category
+    val CHILD = R.string.filter_child
+    val EMPTY = R.string.history_empty
+    val EMPTY_BODY = R.string.history_empty_body
+    val START = R.string.start_learning
+    val NONE = R.string.history_none
+    val NONE_BODY = R.string.history_none_body
+    val CLEAR = R.string.filter_clear
+    val SERVER_FAILED = R.string.history_server_failed
+}
+
+/** Main Riwayat Belajar (TT-030): compact filters, the newest [LearningHistoryLogic.RECENT_COUNT] rows and "Lihat Semua". */
+@Composable
 fun LearningHistoryScreen(container: AppContainer, onBack: () -> Unit, navigate: (String) -> Unit) {
-    val vm = viewModel { LoaderViewModel { container.learningRepository.sessions() } }
-    val state by vm.state.collectAsStateWithLifecycle()
+    val vm = viewModel(key = "history-recent") { LearningHistoryViewModel(container) }
+    HistoryContent(vm, full = false, onBack = onBack, navigate = navigate)
+}
+
+/** Full history (TT-030): every row with category, child, date-range filters and sort. */
+@Composable
+fun LearningHistoryAllScreen(container: AppContainer, onBack: () -> Unit, navigate: (String) -> Unit) {
+    val vm = viewModel(key = "history-all") { LearningHistoryViewModel(container) }
+    HistoryContent(vm, full = true, onBack = onBack, navigate = navigate)
+}
+
+@Composable
+private fun HistoryContent(vm: LearningHistoryViewModel, full: Boolean, onBack: () -> Unit, navigate: (String) -> Unit) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    val today = remember { LocalDate.now(JAKARTA) }
+    val f = s.filters
+    val matching = remember(s.entries, f) { LearningHistoryLogic.filter(s.entries, f) }
+    val rows = if (full) matching else remember(s.entries, f) { LearningHistoryLogic.recent(s.entries, f) }
+    var first by remember { mutableStateOf(true) }
+    // Back from a session summary or a new learning visit: reload quietly.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (first) first = false else vm.load() }
+
     Column(Modifier.fillMaxSize()) {
-        TtTopBar("Riwayat Belajar", onBack = onBack)
-        when (val st = state) {
-            UiState.Loading -> SkeletonList()
-            is UiState.Error -> ErrorView(st.message, st.offline, { vm.reload() })
-            is UiState.Success -> if (st.data.isEmpty()) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    EmptyView(
-                        "Belum ada sesi belajar",
-                        description = "Sesi yang sudah dilakukan bersama si kecil akan tercatat di sini.",
-                        actionLabel = "Mulai belajar", onAction = { navigate(Routes.learning("NUMBER")) },
-                    )
+        TtTopBar(stringResource(if (full) HistoryCopy.TITLE_ALL else HistoryCopy.TITLE), onBack = onBack)
+        when {
+            s.loading -> SkeletonList()
+            s.error != null -> ErrorView(s.error!!.asString(), s.offline, vm::load)
+            s.entries.isEmpty() -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                EmptyView(stringResource(HistoryCopy.EMPTY), description = stringResource(HistoryCopy.EMPTY_BODY), actionLabel = stringResource(HistoryCopy.START), onAction = { navigate(Routes.LEARN) })
+            }
+            else -> LazyColumn(
+                contentPadding = PaddingValues(start = TtSpacing.screen, end = TtSpacing.screen, bottom = TtSpacing.s8),
+                verticalArrangement = Arrangement.spacedBy(TtSpacing.s2),
+            ) {
+                item(key = "filters") {
+                    Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                        if (s.serverFailed) TtBanner(stringResource(HistoryCopy.SERVER_FAILED), BadgeTone.WARNING, actionLabel = stringResource(R.string.action_retry), onAction = vm::load, live = true)
+                        HistoryFilterBar(
+                            f = f, children = s.children, today = today, showSort = full,
+                            onCategory = vm::setCategory, onChild = vm::setChild,
+                            onRange = vm::setRange, onClearRange = vm::clearRange, onSort = vm::setSort,
+                        )
+                        Text(
+                            pluralStringResource(R.plurals.history_count_range, matching.size, matching.size, dateRangeText(f.range).asString()),
+                            style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
                 }
-            } else {
-                LazyColumn(contentPadding = PaddingValues(TtSpacing.screen), verticalArrangement = Arrangement.spacedBy(TtSpacing.cardGap)) {
-                    items(st.data, key = { it.id }) { ses ->
-                        TtCard(onClick = { navigate(Routes.summary(ses.id)) }) {
-                            val sessionTitle = ses.categoryCodes.joinToString { categoryLabel(it) }.ifBlank { "Sesi belajar" }
-                            if (ses.endedAt == null) TtTitleRow(sessionTitle) { TtBadge("Belum selesai", BadgeTone.WARNING) }
-                            else Text(sessionTitle, style = MaterialTheme.typography.titleMedium)
-                            Text(formatDateTime(ses.startedAt), style = MaterialTheme.typography.bodyMedium)
-                            Text("${ses.activitiesCompleted} aktivitas selesai · ${formatDuration(ses.durationSeconds)}", color = TtTheme.colors.mutedText)
+                if (rows.isEmpty()) {
+                    item(key = "none") {
+                        EmptyView(stringResource(HistoryCopy.NONE), description = stringResource(HistoryCopy.NONE_BODY), actionLabel = stringResource(HistoryCopy.CLEAR), onAction = vm::clearFilters)
+                    }
+                } else {
+                    if (!full) item(key = "recent-label") { TtSectionLabel(stringResource(HistoryCopy.RECENT)) }
+                    item(key = "list") {
+                        TtRowGroup {
+                            rows.forEachIndexed { i, e ->
+                                if (i > 0) TtListDivider()
+                                HistoryRow(e, s.itemNames, s.children) {
+                                    if (e.isSimulated) navigate(Routes.learning(e.categoryCodes.firstOrNull() ?: "NUMBER", e.contentKey))
+                                    else navigate(Routes.summary(e.id))
+                                }
+                            }
+                        }
+                    }
+                    if (!full) {
+                        item(key = "see-all") {
+                            TtSecondaryButton(
+                                stringResource(R.string.see_all_count, matching.size),
+                                onClick = { navigate(Routes.HISTORY_ALL) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * One compact, horizontally scrolling row of filters (TT-030): date range (Material3 DateRangePicker, with a
+ * clear button), category, child (only when profiles exist) and, on the full screen, the sort.
+ */
+@Composable
+private fun HistoryFilterBar(
+    f: HistoryFilters,
+    children: List<id.temantumbuh.app.data.demo.ChildProfileView>,
+    today: LocalDate,
+    showSort: Boolean,
+    onCategory: (String?) -> Unit,
+    onChild: (String?) -> Unit,
+    onRange: (LocalDate?, LocalDate?) -> Unit,
+    onClearRange: () -> Unit,
+    onSort: (DateSort) -> Unit,
+) {
+    var picker by rememberSaveable { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TtFilterChip(
+            if (f.hasRange) dateRangeText(f.range).asString() else stringResource(HistoryCopy.DATE),
+            selected = f.hasRange, onClick = { picker = true }, leadingIcon = true,
+        )
+        if (f.hasRange) TtIconButton(Icons.Filled.Clear, stringResource(HistoryCopy.CLEAR_DATE), onClick = onClearRange)
+        TtSortMenu(
+            listOf(TtOption<String?>(null, stringResource(HistoryCopy.ALL_CATEGORIES))) + LEARNING_CODES.map { TtOption<String?>(it, categoryLabel(it).asString()) },
+            selected = f.category, onSelect = onCategory, label = stringResource(HistoryCopy.CATEGORY),
+        )
+        if (children.isNotEmpty()) {
+            TtSortMenu(
+                listOf(TtOption<String?>(null, stringResource(HistoryCopy.ALL_CHILDREN))) + children.map { TtOption<String?>(it.profile.id, it.profile.nickname) },
+                selected = f.childId, onSelect = onChild, label = stringResource(HistoryCopy.CHILD),
+            )
+        }
+        if (showSort) {
+            TtSortMenu(
+                listOf(TtOption(DateSort.NEWEST_FIRST, stringResource(R.string.sort_newest)), TtOption(DateSort.OLDEST_FIRST, stringResource(R.string.sort_oldest))),
+                selected = f.sort, onSelect = onSort,
+            )
+        }
+    }
+    if (picker) {
+        TtDateRangePickerDialog(
+            initial = f.range, today = today,
+            onConfirm = { from, to -> picker = false; onRange(from, to) },
+            onDismiss = { picker = false },
+        )
+    }
+}
+
+@Composable
+private fun HistoryRow(
+    e: LearningHistoryEntry,
+    names: Map<String, String>,
+    children: List<id.temantumbuh.app.data.demo.ChildProfileView>,
+    onClick: () -> Unit,
+) {
+    val childName = e.childProfileId?.let { id -> children.firstOrNull { it.profile.id == id }?.profile?.nickname }
+    val at = parseInstant(e.at)?.atZone(JAKARTA)
+    val code = e.categoryCodes.firstOrNull()
+    val title = e.categoryCodes.map { homeCategoryLabel(it).asString() }.joinToString().ifBlank { stringResource(R.string.learning_session) }
+    val detail = if (e.isSimulated) {
+        val name = code?.let { names["$it/${e.contentKey}"] } ?: e.contentKey.orEmpty()
+        stringResource(R.string.history_local_progress, name)
+    } else listOfNotNull(
+        childName,
+        pluralStringResource(R.plurals.activities_completed, e.activitiesCompleted, e.activitiesCompleted),
+        e.durationSeconds?.let { durationText(it) },
+    ).joinToString(" · ")
+    val (state, stateColor) = when {
+        e.isSimulated -> stringResource(progressLabel(e.status) ?: R.string.progress_in_progress) to (if (e.status == ProgressStatus.DONE) TtTheme.colors.success else MaterialTheme.colorScheme.tertiary)
+        e.durationSeconds == null -> stringResource(R.string.not_finished) to MaterialTheme.colorScheme.tertiary
+        else -> stringResource(R.string.status_completed) to TtTheme.colors.success
+    }
+    val simulatedA11y = stringResource(R.string.demo_simulated_tag_a11y)
+    val ratio = "${e.activitiesCompleted}/${e.activitiesAttempted}"
+    val fraction = if (e.activitiesAttempted <= 0) 0f else e.activitiesCompleted.toFloat() / e.activitiesAttempted
+    val dateText = at?.let { "${it.dayOfMonth} ${it.format(monthFmt)}" }.orEmpty()
+    val ratioDone = stringResource(R.string.ratio_done, ratio)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClickLabel = stringResource(if (e.isSimulated) R.string.open_activity else R.string.view_session_summary), onClick = onClick)
+            .padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s3)
+            .clearAndSetSemantics {
+                contentDescription = listOfNotNull(
+                    dateText, title, if (e.isSimulated) simulatedA11y else null, detail, ratioDone, state,
+                ).filter { it.isNotBlank() }.joinToString(", ")
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.width(LearnSize.dateBlock), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(at?.dayOfMonth?.toString() ?: "-", style = TtTypeA.dateNumber)
+            Text(at?.format(monthFmt).orEmpty(), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
+        }
+        Spacer(Modifier.width(TtSpacing.s3))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (code != null && code in LEARNING_CODES) {
+                    Box(Modifier.size(TtIconSize.md).background(categoryPalette(code).container, CircleShape))
+                    Spacer(Modifier.width(TtSpacing.s1))
+                }
+                Text(title, style = TtTypeA.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (e.isSimulated) { Spacer(Modifier.width(TtSpacing.s2)); TtSimulatedTag() }
+            }
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(TtSpacing.s2))
+            TtProgressBar(fraction, height = TtSpacing.s1 + TtSpacing.s1 / 2)
+        }
+        Spacer(Modifier.width(TtSpacing.s3))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(ratio, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold))
+            Text(state, style = MaterialTheme.typography.labelMedium, color = stateColor)
         }
     }
 }

@@ -49,8 +49,9 @@ class CatalogRepository(private val api: CatalogApi) {
     }
 
     suspend fun material(id: String) = apiCall { api.material(id).data }
-    suspend fun teachers(q: String?, page: Int = 1) = apiCall {
-        val env = api.teachers(q?.takeIf { it.isNotBlank() }, null, page, PAGE_SIZE)
+    /** `GET /teachers`; [expertise] is sent only when not blank (server-side filter, `docs/api/api.md`). */
+    suspend fun teachers(q: String?, page: Int = 1, expertise: String? = null) = apiCall {
+        val env = api.teachers(q?.takeIf { it.isNotBlank() }, expertise?.takeIf { it.isNotBlank() }, page, PAGE_SIZE)
         Page(env.data, env.meta?.page ?: page, env.meta?.total ?: env.data.size, env.meta?.pageSize ?: PAGE_SIZE)
     }
     suspend fun teacher(id: String) = apiCall { api.teacher(id).data }
@@ -68,7 +69,7 @@ class CommerceRepository(private val api: CommerceApi) {
     suspend fun refreshStatus(id: String) = apiCall { api.refreshStatus(id).data }
     suspend fun cancelOrder(id: String) = apiCall { api.cancelOrder(id).data }
     suspend fun requestRefund(id: String, reason: String) = apiCall { api.requestRefund(id, ReasonRequest(reason)).data }
-    suspend fun myOrders() = apiCall { api.myOrders().data }
+    suspend fun myOrders(type: String? = null) = apiCall { api.myOrders(type = type).data }
     suspend fun library() = apiCall { api.library().data }
     suspend fun currentSubscription() = apiCall { api.currentSubscription().data }
     suspend fun subscriptions() = apiCall { api.subscriptions().data }

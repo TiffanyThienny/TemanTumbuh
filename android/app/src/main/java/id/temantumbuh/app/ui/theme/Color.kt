@@ -42,6 +42,11 @@ val TtOnAccent = Color(0xFFFFFFFF)
 val TtAccentContainer = Color(0xFFF8DCCD)
 val TtOnAccentContainer = Color(0xFF5A2410)
 val TtAccentDecor = Color(0xFFE99A78)        // Soft Terracotta: illustrations/decoration only, never text
+/**
+ * Art Red (TT-033, human-approved, docs/design/tokens.md): illustration-only, for teaching the colour red (the
+ * "Merah" vocabulary drawing). Never used for UI, text, state or feedback (errors keep the error tokens).
+ */
+val TtArtRed = Color(0xFFD64541)
 
 // Semantic
 val TtError = Color(0xFFB3261E)

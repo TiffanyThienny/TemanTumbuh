@@ -14,6 +14,8 @@ class TemanTumbuhApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Before any Activity: the first frame uses the stored app language (TT-030 A2).
+        container.appLanguage.initBlocking()
         createNotificationChannel()
         initFirebaseDefensively()
     }

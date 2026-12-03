@@ -30,7 +30,9 @@ import id.temantumbuh.app.ui.theme.TtMotion
 import id.temantumbuh.app.ui.theme.TtSize
 import id.temantumbuh.app.ui.theme.TtSpacing
 import id.temantumbuh.app.ui.theme.TtTheme
-import id.temantumbuh.app.ui.theme.rememberReducedMotion
+import id.temantumbuh.app.ui.theme.rememberReducedMotion
+import androidx.compose.ui.res.stringResource
+import id.temantumbuh.app.R
 
 /**
  * Modal bottom sheet: scrim token (cocoa 40%), radius xl, drag handle, close button, dismiss by
@@ -55,7 +57,7 @@ fun TtBottomSheet(
         Column(Modifier.fillMaxWidth().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = TtSpacing.s4, end = TtSpacing.s1), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Tutup") }
+                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_close)) }
             }
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = TtSpacing.s4),
@@ -80,7 +82,7 @@ fun TtConfirmDialog(
     confirmLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    dismissLabel: String = "Batal",
+    dismissLabel: String = stringResource(R.string.action_cancel),
     destructive: Boolean = false,
     confirmLoading: Boolean = false,
     icon: ImageVector? = null,
@@ -147,8 +149,9 @@ fun SkeletonBlock(modifier: Modifier = Modifier, height: Dp = TtSpacing.s4) {
 /** Loading skeleton for card lists; announced once as "Memuat". */
 @Composable
 fun SkeletonList(modifier: Modifier = Modifier, count: Int = 3) {
+    val loading = stringResource(R.string.a11y_loading)
     Column(
-        modifier.fillMaxWidth().padding(TtSpacing.screen).semantics(mergeDescendants = true) { contentDescription = "Memuat" },
+        modifier.fillMaxWidth().padding(TtSpacing.screen).semantics(mergeDescendants = true) { contentDescription = loading },
         verticalArrangement = Arrangement.spacedBy(TtSpacing.cardGap),
     ) {
         repeat(count) {

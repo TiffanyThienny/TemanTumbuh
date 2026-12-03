@@ -256,12 +256,44 @@ export interface Booking {
   end_at: string;
   status: BookingStatus;
   topic_note: string | null;
-  meeting_url: string | null;
   teacher_notes: string | null;
   cancel_reason: string | null;
   hold_expires_at: string | null;
   order_id: string | null;
   review: Review | null;
+  created_at: string;
+}
+
+/**
+ * In-app consultation chat (ADR 0019, TT-031). Consultations happen only inside TemanTumbuh;
+ * `meeting_url` is no longer part of the booking contract.
+ */
+export type ConsultationSessionStatus = "ACTIVE" | "ENDED";
+export type ConsultationEndReason = "LEFT_APP" | "ENDED_BY_PARENT" | "ENDED_BY_TEACHER" | "HEARTBEAT_TIMEOUT" | "BOOKING_ENDED";
+/** Reason a client sends to `POST /consultation-sessions/{id}/end`. */
+export type ConsultationEndRequestReason = "LEFT_APP" | "USER_ENDED";
+
+export interface ConsultationSession {
+  id: string;
+  booking_id: string;
+  status: ConsultationSessionStatus;
+  started_by: "PARENT" | "TEACHER";
+  started_at: string;
+  ended_at: string | null;
+  end_reason: ConsultationEndReason | null;
+  parent_joined_at: string | null;
+  teacher_joined_at: string | null;
+  /** The booking `end_at`. */
+  closes_at: string;
+}
+
+export interface ConsultationMessage {
+  id: string;
+  session_id: string;
+  /** Monotonic cursor for `after_seq` polling. */
+  seq: number;
+  sender_role: "PARENT" | "TEACHER";
+  body: string;
   created_at: string;
 }
 
