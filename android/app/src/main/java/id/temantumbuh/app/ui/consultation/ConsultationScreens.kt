@@ -483,7 +483,16 @@ private fun ServiceOption(svc: Service, selected: Boolean, onClick: () -> Unit) 
                 Text(svc.title, style = TtTypeA.rowTitle, modifier = Modifier.weight(1f))
                 Text(formatRupiah(svc.price), style = TtTypeA.rowTitle)
             }
-            Text(pluralStringResource(R.plurals.duration_minutes, svc.durationMinutes, svc.durationMinutes), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
+            val channelLabel = when (svc.channel) {
+                "VIDEO_CALL" -> "Video Call (VC)"
+                "BOTH" -> "Chat & Video Call (VC)"
+                else -> "Chat Online"
+            }
+            Text(
+                "$channelLabel · ${pluralStringResource(R.plurals.duration_minutes, svc.durationMinutes, svc.durationMinutes)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = TtTheme.colors.mutedText,
+            )
             if (selected && svc.description.isNotBlank()) {
                 Spacer(Modifier.height(TtSpacing.s2))
                 HorizontalDivider(color = cs.outlineVariant)

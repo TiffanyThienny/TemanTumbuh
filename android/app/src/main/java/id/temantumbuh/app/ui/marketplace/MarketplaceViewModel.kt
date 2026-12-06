@@ -15,7 +15,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.launch
+
 import id.temantumbuh.app.R
 import id.temantumbuh.app.ui.common.UiText
 
@@ -154,9 +155,19 @@ data class MarketState(
     val total: Int? = null,
     /** What the Parent already owns; null until known (then nothing is hidden). */
     val ownership: Ownership? = null,
+    val childName: String? = null,
+    val childNeeds: List<String> = emptyList(),
 ) {
-    /** The rows shown: loaded materials minus the owned ones (TT-030). */
-    val visibleItems: List<Material> get() = visibleStoreItems(items, ownership)
+    /** The rows shown: loaded materials minus the owned ones, prioritized by selected child's needs. */
+    val visibleItems: List<Material>
+        get() {
+            val base = visibleStoreItems(items, ownership)
+            return if (filters.sort == SORT_NEWEST && childNeeds.isNotEmpty()) {
+                prioritizeByChildNeeds(base, childNeeds)
+            } else {
+                base
+            }
+        }
     /** Loaded materials hidden because they are owned. */
     val hiddenOwned: Int get() = items.size - visibleItems.size
     /** Nothing at all matches (server list empty). */
@@ -171,6 +182,28 @@ data class MarketState(
             !hasMore -> materialCountText(visibleItems.size)
             else -> materialCountText(total?.let { (it - hiddenOwned).coerceAtLeast(visibleItems.size) } ?: visibleItems.size)
         }
+}
+
+/** Keywords for matching a child's learning need against material title, description, or category. */
+fun needKeywords(need: String): List<String> {
+    val n = need.trim().lowercase()
+    if (n.isEmpty()) return emptyList()
+    return when {
+        "inggris" in n || "english" in n || "bing" in n -> listOf("inggris", "english", "bing")
+        else -> n.split(' ', ',', '/').filter { it.length >= 3 }.ifEmpty { listOf(n) }
+    }
+}
+
+fun matchesChildNeeds(m: Material, needs: List<String>): Boolean {
+    if (needs.isEmpty()) return false
+    val haystack = listOfNotNull(m.title, m.description, m.category?.name).joinToString(" ").lowercase()
+    return needs.any { need -> needKeywords(need).any { kw -> kw in haystack } }
+}
+
+fun prioritizeByChildNeeds(items: List<Material>, needs: List<String>): List<Material> {
+    if (needs.isEmpty()) return items
+    val (matched, rest) = items.partition { matchesChildNeeds(it, needs) }
+    return matched + rest
 }
 
 /** Narrow port so the ViewModel is unit-testable without Retrofit. */
@@ -218,6 +251,10 @@ class MarketplaceViewModel(
      * Re-reads what the Parent owns (store opened, back from a checkout or a detail). A failed read keeps the last
      * known ownership; it never hides more than the server reported.
      */
+    fun setChildProfile(name: String?, needs: List<String>) {
+        _state.update { it.copy(childName = name, childNeeds = needs) }
+    }
+
     fun refreshOwnership() {
         val src = ownershipSource ?: return
         if (ownershipJob?.isActive == true) return

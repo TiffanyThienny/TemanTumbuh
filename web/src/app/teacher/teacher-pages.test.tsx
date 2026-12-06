@@ -121,59 +121,38 @@ describe("Teacher material detail", () => {
   });
 });
 
-describe("Teacher schedule calendar (TW-02, TW-03)", () => {
-  const routes = { "GET /api/proxy/teacher/availability": () => json(200, { data: { rules: [{ weekday: 1, start_time: "09:00", end_time: "10:00" }] } }) };
+describe("Teacher schedule page (TW-02, TW-03)", () => {
+  const routes = {
+    "GET /api/proxy/teacher/availability": () => json(200, { data: { rules: [{ weekday: 1, start_time: "09:00", end_time: "10:00", channel: "BOTH" }] } }),
+    "GET /api/proxy/teacher/services": () => json(200, { data: [] }),
+  };
 
-  it("cells are plain buttons (no gridcell inside a gridcell) and live in the Kalender tab panel", async () => {
+  it("renders pricing card, Kalender Tanggal tab, and Mingguan (Otomatis) tab without Daftar tab", async () => {
     mockFetch(routes);
     withToast(<TeacherSchedulePage />);
-    fireEvent.click(await screen.findByRole("tab", { name: "Kalender" }));
-    const panel = screen.getByRole("tabpanel", { name: "Kalender" });
-    const cell = within(panel).getByRole("button", { name: "Senin 09:00, tersedia" });
-    expect(cell).not.toHaveAttribute("role");
-    expect(panel.querySelector('button[role="gridcell"]')).toBeNull();
+    expect(await screen.findByText("Tarif Konsultasi Online (Di Dalam Aplikasi)")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Kalender Tanggal" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Mingguan (Otomatis)" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Daftar" })).not.toBeInTheDocument();
   });
 
-  it("an available cell does not add an overlapping rule; an empty cell adds one", async () => {
+  it("lets teacher add a quick hour on Kalender Tanggal and apply to 1 month", async () => {
     mockFetch(routes);
     withToast(<TeacherSchedulePage />);
-    fireEvent.click(await screen.findByRole("tab", { name: "Kalender" }));
-    fireEvent.click(screen.getByRole("button", { name: "Senin 09:00, tersedia" }));
-    expect(await screen.findByText(/Senin 09:00 sudah tersedia/)).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Kalender" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByText("Ada perubahan yang belum disimpan.")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Senin 11:00, tidak tersedia" }));
-    expect(await screen.findByText(/Aturan Senin 11:00 ditambahkan/)).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Daftar" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(await screen.findByRole("button", { name: "10:00" }));
     expect(screen.getByText("Ada perubahan yang belum disimpan.")).toBeInTheDocument();
-    expect(screen.getAllByLabelText("Mulai")).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Terapkan 1 Bulan" }));
+    expect(await screen.findByText(/diterapkan untuk 1 bulan ke depan/)).toBeInTheDocument();
   });
 
-  it("a partly covered hour is labelled 'sebagian' and refused without claiming it is fully available (L-1)", async () => {
-    mockFetch({
-      "GET /api/proxy/teacher/availability": () =>
-        json(200, {
-          data: {
-            rules: [
-              { weekday: 1, start_time: "09:30", end_time: "10:30" },
-              { weekday: 2, start_time: "13:00", end_time: "13:30" },
-              { weekday: 2, start_time: "13:30", end_time: "14:00" },
-            ],
-          },
-        }),
-    });
+  it("switches to Mingguan (Otomatis) and displays weekly rules with channel selector", async () => {
+    mockFetch(routes);
     withToast(<TeacherSchedulePage />);
-    fireEvent.click(await screen.findByRole("tab", { name: "Kalender" }));
-    expect(screen.getByRole("button", { name: "Senin 10:00, sebagian tersedia" })).toHaveTextContent("Sebagian");
-    // Two adjacent rules together cover the whole hour.
-    expect(screen.getByRole("button", { name: "Selasa 13:00, tersedia" })).toHaveTextContent("Tersedia");
-
-    fireEvent.click(screen.getByRole("button", { name: "Senin 09:00, sebagian tersedia" }));
-    expect(await screen.findByText(/Senin 09:00: sebagian jam ini sudah termasuk aturan lain/)).toBeInTheDocument();
-    expect(screen.queryByText(/Senin 09:00 sudah tersedia/)).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Kalender" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByText("Ada perubahan yang belum disimpan.")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("tab", { name: "Mingguan (Otomatis)" }));
+    const panel = screen.getByRole("tabpanel", { name: "Mingguan (Otomatis)" });
+    expect(within(panel).getByDisplayValue("09:00")).toBeInTheDocument();
+    expect(within(panel).getByLabelText("Layanan tersedia")).toHaveValue("BOTH");
   });
 });
 

@@ -1,9 +1,11 @@
 package id.temantumbuh.app.ui.account
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -47,7 +49,20 @@ import id.temantumbuh.app.ui.common.asString
 @Composable
 internal fun ChildrenSection(s: AccountChildrenUi, navigate: (String) -> Unit, onSelect: (String) -> Unit, onRetry: () -> Unit = {}) {
     Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-        TtSectionLabel(stringResource(R.string.child_section_title), Modifier.padding(top = TtSpacing.s4))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = TtSpacing.s4),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TtSectionLabel(stringResource(R.string.child_section_title), Modifier.weight(1f))
+            if (s.available && !s.loading && s.error == null && s.children.isNotEmpty()) {
+                val addLabel = stringResource(R.string.child_add_profile)
+                TtTextButton(
+                    "+ Tambah",
+                    onClick = { navigate(Routes.CHILD_NEW) },
+                    modifier = Modifier.semantics { contentDescription = addLabel },
+                )
+            }
+        }
         when {
             !s.available -> TtRowGroup {
                 Column(Modifier.padding(TtSpacing.s4)) {
@@ -74,15 +89,16 @@ internal fun ChildrenSection(s: AccountChildrenUi, navigate: (String) -> Unit, o
                 }
             }
             else -> {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2),
-                ) {
-                    // TT-033 (ADR 0018 amended): profiles are never locked; every tile selects.
-                    s.children.forEach { c ->
-                        ChildTile(c, selected = c.profile.id == s.selectedId, onClick = { onSelect(c.profile.id) })
+                if (s.children.size > 1) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2),
+                    ) {
+                        // TT-033 (ADR 0018 amended): profiles are never locked; every tile selects.
+                        s.children.forEach { c ->
+                            ChildTile(c, selected = c.profile.id == s.selectedId, onClick = { onSelect(c.profile.id) })
+                        }
                     }
-                    AddChildTile { navigate(Routes.CHILD_NEW) }
                 }
                 val sel = s.selected
                 if (sel != null) SelectedChildCard(sel) { navigate(Routes.childEdit(sel.profile.id)) }
@@ -101,39 +117,23 @@ private fun ChildTile(c: ChildProfileView, selected: Boolean, onClick: () -> Uni
     Surface(
         selected = selected,
         onClick = onClick,
-        shape = MaterialTheme.shapes.large,
+        shape = TtPillShape,
         color = if (selected) cs.secondaryContainer else cs.surface,
         contentColor = if (selected) cs.onSecondaryContainer else cs.onSurface,
         border = BorderStroke(if (selected) TtBorderWidth.strong else TtBorderWidth.hairline, if (selected) cs.primary else cs.outlineVariant),
-        modifier = Modifier
-            .widthIn(min = TtSize.learningTileMinWidth)
-            .semantics {
-                role = Role.RadioButton
-                stateDescription = state
-            },
+        modifier = Modifier.semantics {
+            role = Role.RadioButton
+            stateDescription = state
+        },
     ) {
-        Column(Modifier.heightIn(min = TtSize.listItemLarge).padding(TtSpacing.s3), verticalArrangement = Arrangement.Center) {
-            Text(c.profile.nickname, style = TtTypeA.tileTitle)
-            Text(childAgeText(c.estimatedAge).asString(), style = MaterialTheme.typography.bodyMedium, color = if (selected) cs.onSecondaryContainer else TtTheme.colors.mutedText)
-            if (c.ageNotice) Text(stringResource(R.string.child_age_8_plus), style = MaterialTheme.typography.labelSmall, color = TtTheme.colors.onWarningContainer)
-        }
-    }
-}
-
-@Composable
-private fun AddChildTile(onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val addLabel = stringResource(R.string.child_add_profile)
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = cs.surface,
-        contentColor = cs.primary,
-        border = BorderStroke(TtBorderWidth.hairline, cs.outlineVariant),
-        modifier = Modifier.semantics { contentDescription = addLabel },
-    ) {
-        Box(Modifier.size(width = TtSpacing.s16, height = TtSize.listItemLarge), contentAlignment = Alignment.Center) {
-            Text("+", style = TtTypeA.screenTitle, color = cs.primary, modifier = Modifier.clearAndSetSemantics { })
+        Row(
+            Modifier.padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s2),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TtSpacing.s1),
+        ) {
+            Text(c.profile.nickname, style = TtTypeA.rowTitle)
+            Text("·", color = TtTheme.colors.mutedText)
+            Text(childAgeText(c.estimatedAge).asString(), style = MaterialTheme.typography.bodySmall, color = if (selected) cs.onSecondaryContainer else TtTheme.colors.mutedText)
         }
     }
 }
@@ -141,35 +141,42 @@ private fun AddChildTile(onClick: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SelectedChildCard(c: ChildProfileView, onEdit: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
     val muted = TtTheme.colors.mutedText
+    val initial = c.profile.nickname.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
     TtRowGroup {
-        Column(Modifier.padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(c.profile.nickname, style = TtTypeA.panelTitle, modifier = Modifier.weight(1f).semantics { heading() })
+        Column(Modifier.padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+                Box(
+                    Modifier.size(TtSize.listItemMin).background(cs.secondaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(initial, style = TtTypeA.panelTitle, color = cs.onSecondaryContainer)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(c.profile.nickname, style = TtTypeA.panelTitle, modifier = Modifier.semantics { heading() })
+                    Text(
+                        "${childAgeText(c.estimatedAge).asString()} · Lahir ${c.profile.birthYear}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = muted,
+                    )
+                }
                 val editA11y = stringResource(R.string.child_edit_a11y, c.profile.nickname)
                 TtTextButton(stringResource(R.string.action_edit), onClick = onEdit, modifier = Modifier.semantics { contentDescription = editA11y })
             }
-            DetailLine(stringResource(R.string.field_birth_year), c.profile.birthYear.toString())
-            DetailLine(stringResource(R.string.field_estimated_age), childAgeText(c.estimatedAge).asString())
             if (c.ageNotice) TtBanner(CHILD_AGE_NOTICE.asString(), BadgeTone.WARNING)
-            Text(stringResource(R.string.field_learning_needs), style = MaterialTheme.typography.labelLarge, color = muted)
-            if (c.profile.learningNeeds.isEmpty()) {
-                Text(stringResource(R.string.value_not_filled), style = MaterialTheme.typography.bodyMedium, color = muted)
-            } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s1), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-                    c.profile.learningNeeds.forEach { NeedPill(learningNeedLabel(it).asString()) }
+            HorizontalDivider(color = cs.outlineVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                Text(stringResource(R.string.field_learning_needs), style = MaterialTheme.typography.labelLarge, color = muted)
+                if (c.profile.learningNeeds.isEmpty()) {
+                    Text(stringResource(R.string.value_not_filled), style = MaterialTheme.typography.bodyMedium, color = muted)
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s1), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                        c.profile.learningNeeds.forEach { NeedPill(learningNeedLabel(it).asString()) }
+                    }
                 }
             }
-            Text(stringResource(R.string.child_data_note), style = MaterialTheme.typography.bodySmall, color = muted)
         }
-    }
-}
-
-@Composable
-private fun DetailLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText, modifier = Modifier.weight(0.45f))
-        Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = TtTypeA.rowTitle.fontWeight), modifier = Modifier.weight(0.55f))
     }
 }
 
@@ -224,41 +231,70 @@ fun ChildProfileFormScreen(
                 Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(TtSpacing.screen),
             ) {
                 ContentWidth {
-                    Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.fieldGap)) {
-                        TtTextField(
-                            s.nickname, vm::setNickname, stringResource(R.string.field_nickname), required = true,
-                            error = s.errors[CHILD_FIELD_NICKNAME]?.asString(),
-                            helper = stringResource(R.string.child_counter, s.nickname.length, ChildProfileRules.NICKNAME_MAX),
-                            imeAction = ImeAction.Done,
-                        )
-                        TtDropdownField(
-                            stringResource(R.string.field_birth_year),
-                            birthYearOptions(vm.currentYear, s.storedBirthYear).map { y ->
-                                TtOption(y, stringResource(R.string.child_year_option, y, childAgeText(vm.currentYear - y).asString()))
-                            },
-                            selected = s.birthYear, onSelect = vm::setBirthYear, required = true,
-                            error = s.errors[CHILD_FIELD_BIRTH_YEAR]?.asString(),
-                        )
-                        if (s.ageNotice && s.birthYear == s.storedBirthYear) TtBanner(CHILD_AGE_NOTICE.asString(), BadgeTone.WARNING)
-                        val needLabels = s.needs.map { learningNeedLabel(it).asString() }
-                        // Review L-4: TalkBack hears every selected need, also when the field shows "+N".
-                        val needsA11y = if (needLabels.isEmpty()) stringResource(R.string.child_needs_none_a11y)
-                        else stringResource(R.string.child_needs_selected_a11y, needLabels.size, needLabels.joinToString(", "))
-                        TtMultiSelectField(
-                            label = stringResource(R.string.field_learning_needs),
-                            options = learningNeedChips(s.needs).map { TtOption(it, learningNeedLabel(it).asString()) },
-                            isSelected = { v -> s.needs.any { it.equals(v, ignoreCase = true) } },
-                            onToggle = vm::toggleNeed,
-                            summary = compactNeedsText(needLabels),
-                            summaryA11y = needsA11y,
-                            placeholder = stringResource(R.string.child_needs_placeholder),
-                            extraLabel = stringResource(R.string.child_need_other),
-                            extraEnabled = s.needs.size < ChildProfileRules.NEEDS_MAX,
-                            onExtra = { customOpen = true },
-                            error = s.errors[CHILD_FIELD_NEEDS]?.asString(),
-                        )
-                        if (!s.isEdit) {
-                            TtCheckboxRow(stringResource(R.string.child_select_now), checked = s.selectAfterSave, onCheckedChange = vm::setSelectAfterSave)
+                    Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s4)) {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.padding(TtSpacing.s4),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3),
+                            ) {
+                                Box(
+                                    Modifier.size(TtSize.minTouch).background(MaterialTheme.colorScheme.surface, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        androidx.compose.ui.res.painterResource(R.drawable.ic_tt_school),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1 / 2)) {
+                                    Text(stringResource(R.string.child_form_header), style = TtTypeA.rowTitle)
+                                    Text(
+                                        stringResource(R.string.child_form_intro),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                        TtCard {
+                            Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s4)) {
+                                TtTextField(
+                                    s.nickname, vm::setNickname, stringResource(R.string.field_nickname), required = true,
+                                    error = s.errors[CHILD_FIELD_NICKNAME]?.asString(),
+                                    helper = if (s.nickname.isNotEmpty()) stringResource(R.string.child_counter, s.nickname.length, ChildProfileRules.NICKNAME_MAX) else null,
+                                    imeAction = ImeAction.Done,
+                                )
+                                BirthYearSelector(
+                                    years = birthYearOptions(vm.currentYear, s.storedBirthYear),
+                                    currentYear = vm.currentYear,
+                                    selected = s.birthYear,
+                                    onSelect = vm::setBirthYear,
+                                    error = s.errors[CHILD_FIELD_BIRTH_YEAR]?.asString(),
+                                )
+                                if (s.ageNotice && s.birthYear == s.storedBirthYear) TtBanner(CHILD_AGE_NOTICE.asString(), BadgeTone.WARNING)
+                                LearningNeedsChipGroup(
+                                    options = learningNeedChips(s.needs),
+                                    selected = s.needs,
+                                    onToggle = vm::toggleNeed,
+                                    canAddCustom = s.needs.size < ChildProfileRules.NEEDS_MAX,
+                                    onAddCustom = { customOpen = true },
+                                    error = s.errors[CHILD_FIELD_NEEDS]?.asString(),
+                                )
+                                if (!s.isEdit) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    TtSwitchRow(
+                                        stringResource(R.string.child_select_now),
+                                        checked = s.selectAfterSave,
+                                        onCheckedChange = vm::setSelectAfterSave,
+                                    )
+                                }
+                            }
                         }
                         Text(stringResource(R.string.child_data_note), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
                         if (s.demoEnabled) TtBanner(stringResource(R.string.child_demo_note_short), BadgeTone.INFO)
@@ -295,6 +331,96 @@ fun ChildProfileFormScreen(
             onConfirm = { vm.delete() },
             onDismiss = { confirmDelete = false },
         )
+    }
+}
+
+@Composable
+private fun BirthYearSelector(
+    years: List<Int>,
+    currentYear: Int,
+    selected: Int?,
+    onSelect: (Int) -> Unit,
+    error: String?,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+        Text(
+            stringResource(R.string.field_birth_year) + " *",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (error != null) cs.error else MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2),
+        ) {
+            years.forEach { y ->
+                val isSelected = y == selected
+                Surface(
+                    onClick = { onSelect(y) },
+                    shape = TtPillShape,
+                    color = if (isSelected) cs.primaryContainer else cs.surface,
+                    contentColor = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
+                    border = BorderStroke(
+                        if (isSelected) TtBorderWidth.strong else TtBorderWidth.hairline,
+                        if (isSelected) cs.primary else TtTheme.colors.borderStrong,
+                    ),
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s2),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(y.toString(), style = TtTypeA.rowTitle)
+                        Text(
+                            childAgeText(currentYear - y).asString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) cs.onPrimaryContainer else TtTheme.colors.mutedText,
+                        )
+                    }
+                }
+            }
+        }
+        if (error != null) {
+            Text(error, style = MaterialTheme.typography.bodySmall, color = cs.error)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LearningNeedsChipGroup(
+    options: List<String>,
+    selected: List<String>,
+    onToggle: (String) -> Unit,
+    canAddCustom: Boolean,
+    onAddCustom: () -> Unit,
+    error: String?,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+        Text(stringResource(R.string.field_learning_needs), style = MaterialTheme.typography.labelLarge)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2),
+            verticalArrangement = Arrangement.spacedBy(TtSpacing.s2),
+        ) {
+            options.forEach { key ->
+                val isSelected = selected.any { it.equals(key, ignoreCase = true) }
+                TtFilterChip(
+                    label = learningNeedLabel(key).asString(),
+                    selected = isSelected,
+                    onClick = { onToggle(key) },
+                )
+            }
+            if (canAddCustom) {
+                TtFilterChip(
+                    label = "+ " + stringResource(R.string.child_need_other),
+                    selected = false,
+                    onClick = onAddCustom,
+                )
+            }
+        }
+        if (error != null) {
+            Text(error, style = MaterialTheme.typography.bodySmall, color = cs.error)
+        }
     }
 }
 

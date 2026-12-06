@@ -30,7 +30,7 @@ var jakarta = func() *time.Location {
 }()
 
 const (
-	bookingLeadTime      = 2 * time.Hour  // earliest bookable start from now
+	bookingLeadTime      = 48 * time.Hour // earliest bookable start from now (H-2)
 	parentChangeDeadline = 48 * time.Hour // parent cancel/reschedule must be ≥48h (H-2) before start
 )
 
@@ -74,15 +74,16 @@ type ServiceDTO struct {
 	Description     string    `json:"description"`
 	DurationMinutes int       `json:"duration_minutes"`
 	Price           int64     `json:"price"`
+	Channel         string    `json:"channel"`
 	IsActive        bool      `json:"is_active"`
 	IsSuspended     bool      `json:"is_suspended"`
 }
 
-const serviceCols = `id, teacher_id, title, description, duration_minutes, price, is_active, is_suspended`
+const serviceCols = `id, teacher_id, title, description, duration_minutes, price, channel, is_active, is_suspended`
 
 func scanService(r pgx.CollectableRow) (*ServiceDTO, error) {
 	v := &ServiceDTO{}
-	return v, r.Scan(&v.ID, &v.TeacherID, &v.Title, &v.Description, &v.DurationMinutes, &v.Price, &v.IsActive, &v.IsSuspended)
+	return v, r.Scan(&v.ID, &v.TeacherID, &v.Title, &v.Description, &v.DurationMinutes, &v.Price, &v.Channel, &v.IsActive, &v.IsSuspended)
 }
 
 func (s *Server) listServices(ctx context.Context, q platform.Querier, teacherID uuid.UUID, publicOnly bool) ([]*ServiceDTO, error) {
@@ -117,24 +118,46 @@ func (s *Server) requireVerifiedTeacher(ctx context.Context, q platform.Querier,
 	return nil
 }
 
+func ensureDefaultOnlineServices(ctx context.Context, q platform.Querier, teacherID uuid.UUID) error {
+	defaults := []struct {
+		title, desc, channel string
+		minutes              int
+		price                int64
+	}{
+		{"Konsultasi Chat Online", "Sesi konsultasi online via chat di dalam aplikasi TemanTumbuh.", "CHAT", 30, 50000},
+		{"Konsultasi Video Call (VC)", "Sesi konsultasi online via video call di dalam aplikasi TemanTumbuh.", "VIDEO_CALL", 60, 100000},
+	}
+	for _, d := range defaults {
+		if _, err := q.Exec(ctx, `INSERT INTO consultation_services (teacher_id, title, description, duration_minutes, price, channel, is_active)
+			VALUES ($1, $2, $3, $4, $5, $6, true)`, teacherID, d.title, d.desc, d.minutes, d.price, d.channel); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Server) createService(c *gin.Context) {
 	var req struct {
 		Title           string `json:"title" binding:"required,min=3,max=150"`
 		Description     string `json:"description" binding:"max=2000"`
 		DurationMinutes int    `json:"duration_minutes" binding:"required,gte=15,lte=180"`
 		Price           int64  `json:"price" binding:"required,gte=1000,lte=10000000"`
+		Channel         string `json:"channel" binding:"omitempty,oneof=CHAT VIDEO_CALL BOTH"`
 	}
 	if err := httpx.Bind(c, &req); err != nil {
 		httpx.Fail(c, err)
 		return
+	}
+	if req.Channel == "" {
+		req.Channel = "CHAT"
 	}
 	ctx := c.Request.Context()
 	if err := s.requireVerifiedTeacher(ctx, s.DB.Pool, me(c).ID); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	rows, err := s.DB.Pool.Query(ctx, `INSERT INTO consultation_services (teacher_id, title, description, duration_minutes, price) VALUES ($1,$2,$3,$4,$5) RETURNING `+serviceCols,
-		me(c).ID, req.Title, req.Description, req.DurationMinutes, req.Price)
+	rows, err := s.DB.Pool.Query(ctx, `INSERT INTO consultation_services (teacher_id, title, description, duration_minutes, price, channel) VALUES ($1,$2,$3,$4,$5,$6) RETURNING `+serviceCols,
+		me(c).ID, req.Title, req.Description, req.DurationMinutes, req.Price, req.Channel)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -159,6 +182,7 @@ func (s *Server) updateService(c *gin.Context) {
 		Description     *string `json:"description" binding:"omitempty,max=2000"`
 		DurationMinutes *int    `json:"duration_minutes" binding:"omitempty,gte=15,lte=180"`
 		Price           *int64  `json:"price" binding:"omitempty,gte=1000,lte=10000000"`
+		Channel         *string `json:"channel" binding:"omitempty,oneof=CHAT VIDEO_CALL BOTH"`
 		IsActive        *bool   `json:"is_active"`
 	}
 	if err := httpx.Bind(c, &req); err != nil {
@@ -167,8 +191,8 @@ func (s *Server) updateService(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	rows, err := s.DB.Pool.Query(ctx, `UPDATE consultation_services SET title=COALESCE($3,title), description=COALESCE($4,description),
-		duration_minutes=COALESCE($5,duration_minutes), price=COALESCE($6,price), is_active=COALESCE($7,is_active), updated_at=now()
-		WHERE id=$1 AND teacher_id=$2 RETURNING `+serviceCols, id, me(c).ID, req.Title, req.Description, req.DurationMinutes, req.Price, req.IsActive)
+		duration_minutes=COALESCE($5,duration_minutes), price=COALESCE($6,price), channel=COALESCE($7,channel), is_active=COALESCE($8,is_active), updated_at=now()
+		WHERE id=$1 AND teacher_id=$2 RETURNING `+serviceCols, id, me(c).ID, req.Title, req.Description, req.DurationMinutes, req.Price, req.Channel, req.IsActive)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -189,9 +213,11 @@ func (s *Server) updateService(c *gin.Context) {
 // ---------- availability ----------
 
 type availabilityRule struct {
-	Weekday   int    `json:"weekday" binding:"gte=0,lte=6"`
-	StartTime string `json:"start_time" binding:"required"`
-	EndTime   string `json:"end_time" binding:"required"`
+	Weekday      int     `json:"weekday" binding:"gte=0,lte=6"`
+	SpecificDate *string `json:"specific_date,omitempty"`
+	StartTime    string  `json:"start_time" binding:"required"`
+	EndTime      string  `json:"end_time" binding:"required"`
+	Channel      string  `json:"channel,omitempty"`
 }
 
 func parseHM(v string) (int, bool) {
@@ -207,14 +233,29 @@ func parseHM(v string) (int, bool) {
 	return hh*60 + mm, true
 }
 
+func normalizeChannel(ch string) (string, bool) {
+	if ch == "" {
+		return "BOTH", true
+	}
+	return ch, ch == "CHAT" || ch == "VIDEO_CALL" || ch == "BOTH"
+}
+
+func ruleMatchesChannel(ruleCh, svcCh string) bool {
+	if ruleCh == "" || ruleCh == "BOTH" || svcCh == "" || svcCh == "BOTH" {
+		return true
+	}
+	return ruleCh == svcCh
+}
+
 func (s *Server) loadRules(ctx context.Context, teacherID uuid.UUID) ([]availabilityRule, error) {
-	rows, err := s.DB.Pool.Query(ctx, `SELECT weekday, to_char(start_time,'HH24:MI'), to_char(end_time,'HH24:MI') FROM teacher_availability WHERE teacher_id=$1 ORDER BY weekday, start_time`, teacherID)
+	rows, err := s.DB.Pool.Query(ctx, `SELECT weekday, to_char(specific_date,'YYYY-MM-DD'), to_char(start_time,'HH24:MI'), to_char(end_time,'HH24:MI'), channel
+		FROM teacher_availability WHERE teacher_id=$1 ORDER BY specific_date NULLS FIRST, weekday, start_time`, teacherID)
 	if err != nil {
 		return nil, err
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (availabilityRule, error) {
 		var a availabilityRule
-		return a, r.Scan(&a.Weekday, &a.StartTime, &a.EndTime)
+		return a, r.Scan(&a.Weekday, &a.SpecificDate, &a.StartTime, &a.EndTime, &a.Channel)
 	})
 	if out == nil {
 		out = []availabilityRule{}
@@ -233,28 +274,52 @@ func (s *Server) getAvailability(c *gin.Context) {
 
 func (s *Server) putAvailability(c *gin.Context) {
 	var req struct {
-		Rules []availabilityRule `json:"rules" binding:"max=50,dive"`
+		Rules []availabilityRule `json:"rules" binding:"max=500,dive"`
 	}
 	if err := httpx.Bind(c, &req); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	type span struct{ d, a, b int }
+	type span struct {
+		dateKey string
+		d, a, b int
+	}
 	var spans []span
-	for i, r := range req.Rules {
+	for i := range req.Rules {
+		r := &req.Rules[i]
 		a, ok1 := parseHM(r.StartTime)
 		b, ok2 := parseHM(r.EndTime)
 		if !ok1 || !ok2 || b <= a {
 			httpx.Fail(c, httpx.Field(fmt.Sprintf("rules[%d]", i), "jam tidak valid (format HH:MM, selesai setelah mulai)"))
 			return
 		}
+		ch, okCh := normalizeChannel(r.Channel)
+		if !okCh {
+			httpx.Fail(c, httpx.Field(fmt.Sprintf("rules[%d].channel", i), "kanal harus CHAT, VIDEO_CALL, atau BOTH"))
+			return
+		}
+		r.Channel = ch
+		dateKey := ""
+		if r.SpecificDate != nil && *r.SpecificDate != "" {
+			parsed, err := time.ParseInLocation("2006-01-02", *r.SpecificDate, jakarta)
+			if err != nil {
+				httpx.Fail(c, httpx.Field(fmt.Sprintf("rules[%d].specific_date", i), "tanggal harus format YYYY-MM-DD"))
+				return
+			}
+			norm := parsed.Format("2006-01-02")
+			r.SpecificDate = &norm
+			r.Weekday = int(parsed.Weekday())
+			dateKey = norm
+		} else {
+			r.SpecificDate = nil
+		}
 		for _, x := range spans {
-			if x.d == r.Weekday && a < x.b && x.a < b {
+			if x.dateKey == dateKey && (dateKey != "" || x.d == r.Weekday) && a < x.b && x.a < b {
 				httpx.Fail(c, httpx.Field(fmt.Sprintf("rules[%d]", i), "jadwal bertumpuk dengan jadwal lain di hari yang sama"))
 				return
 			}
 		}
-		spans = append(spans, span{r.Weekday, a, b})
+		spans = append(spans, span{dateKey, r.Weekday, a, b})
 	}
 	ctx := c.Request.Context()
 	err := s.DB.Tx(ctx, func(tx pgx.Tx) error {
@@ -262,9 +327,28 @@ func (s *Server) putAvailability(c *gin.Context) {
 			return err
 		}
 		for _, r := range req.Rules {
-			if _, err := tx.Exec(ctx, `INSERT INTO teacher_availability (teacher_id, weekday, start_time, end_time) VALUES ($1,$2,$3::time,$4::time)`,
-				me(c).ID, r.Weekday, r.StartTime, r.EndTime); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO teacher_availability (teacher_id, weekday, specific_date, start_time, end_time, channel) VALUES ($1,$2,$3::date,$4::time,$5::time,$6)`,
+				me(c).ID, r.Weekday, r.SpecificDate, r.StartTime, r.EndTime, r.Channel); err != nil {
 				return err
+			}
+		}
+		// Ensure a verified teacher who sets availability has at least one active online service
+		// so parents can immediately book a consultation without a separate service-creation step.
+		if len(req.Rules) > 0 {
+			var verStatus string
+			if err := tx.QueryRow(ctx, `SELECT verification_status FROM teacher_profiles WHERE user_id=$1`, me(c).ID).Scan(&verStatus); err != nil {
+				return err
+			}
+			if verStatus == "VERIFIED" {
+				var hasService bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM consultation_services WHERE teacher_id=$1)`, me(c).ID).Scan(&hasService); err != nil {
+					return err
+				}
+				if !hasService {
+					if err := ensureDefaultOnlineServices(ctx, tx, me(c).ID); err != nil {
+						return err
+					}
+				}
 			}
 		}
 		return nil
@@ -273,6 +357,7 @@ func (s *Server) putAvailability(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+	s.Cache.Delete(ctx, platform.KeyTeacher(me(c).ID.String()))
 	s.getAvailability(c)
 }
 
@@ -284,7 +369,7 @@ type Slot struct {
 }
 
 // computeSlots derives free slots from availability rules minus active bookings (authoritative DB read).
-func (s *Server) computeSlots(ctx context.Context, q platform.Querier, teacherID uuid.UUID, duration int, from time.Time, days int, exclude *uuid.UUID) ([]Slot, error) {
+func (s *Server) computeSlots(ctx context.Context, q platform.Querier, teacherID uuid.UUID, duration int, channel string, from time.Time, days int, exclude *uuid.UUID) ([]Slot, error) {
 	rules, err := s.loadRules(ctx, teacherID)
 	if err != nil {
 		return nil, err
@@ -308,8 +393,22 @@ func (s *Server) computeSlots(ctx context.Context, q platform.Querier, teacherID
 	out := []Slot{}
 	for d := 0; d < days; d++ {
 		day := from.AddDate(0, 0, d)
+		dateStr := day.Format("2006-01-02")
+		var dayRules []availabilityRule
 		for _, r := range rules {
-			if r.Weekday != int(day.Weekday()) {
+			if r.SpecificDate != nil && *r.SpecificDate == dateStr {
+				dayRules = append(dayRules, r)
+			}
+		}
+		if len(dayRules) == 0 {
+			for _, r := range rules {
+				if r.SpecificDate == nil && r.Weekday == int(day.Weekday()) {
+					dayRules = append(dayRules, r)
+				}
+			}
+		}
+		for _, r := range dayRules {
+			if !ruleMatchesChannel(r.Channel, channel) {
 				continue
 			}
 			a, _ := parseHM(r.StartTime)
@@ -391,7 +490,7 @@ func (s *Server) teacherSlots(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	slots, err := s.computeSlots(ctx, s.DB.Pool, tid, svc.DurationMinutes, from, days, nil)
+	slots, err := s.computeSlots(ctx, s.DB.Pool, tid, svc.DurationMinutes, svc.Channel, from, days, nil)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -401,10 +500,10 @@ func (s *Server) teacherSlots(c *gin.Context) {
 }
 
 // slotIsOffered checks that start matches a slot generated from the teacher's availability.
-func (s *Server) slotIsOffered(ctx context.Context, q platform.Querier, teacherID uuid.UUID, duration int, start time.Time, exclude *uuid.UUID) (bool, error) {
+func (s *Server) slotIsOffered(ctx context.Context, q platform.Querier, teacherID uuid.UUID, duration int, channel string, start time.Time, exclude *uuid.UUID) (bool, error) {
 	day := start.In(jakarta)
 	from := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, jakarta)
-	slots, err := s.computeSlots(ctx, q, teacherID, duration, from, 1, exclude)
+	slots, err := s.computeSlots(ctx, q, teacherID, duration, channel, from, 1, exclude)
 	if err != nil {
 		return false, err
 	}
@@ -442,7 +541,7 @@ type BookingDTO struct {
 	CreatedAt     time.Time  `json:"created_at"`
 }
 
-const bookingSelect = `SELECT b.id, ` + "cs.id, cs.teacher_id, cs.title, cs.description, cs.duration_minutes, cs.price, cs.is_active, cs.is_suspended" + `,
+const bookingSelect = `SELECT b.id, ` + "cs.id, cs.teacher_id, cs.title, cs.description, cs.duration_minutes, cs.price, cs.channel, cs.is_active, cs.is_suspended" + `,
 	t.id, t.name, tp.photo_key, p.id, p.name, b.start_at, b.end_at, b.price, b.status, b.topic_note, b.teacher_notes,
 	b.cancel_reason, b.hold_expires_at, b.order_id, o.status, r.id, r.rating, r.comment, r.created_at, b.created_at
 	FROM consultation_bookings b JOIN consultation_services cs ON cs.id=b.service_id JOIN users t ON t.id=b.teacher_id
@@ -457,7 +556,7 @@ func (s *Server) scanBooking(r pgx.Row) (*BookingDTO, error) {
 	var comment *string
 	var rcreated *time.Time
 	sv := b.Service
-	err := r.Scan(&b.ID, &sv.ID, &sv.TeacherID, &sv.Title, &sv.Description, &sv.DurationMinutes, &sv.Price, &sv.IsActive, &sv.IsSuspended,
+	err := r.Scan(&b.ID, &sv.ID, &sv.TeacherID, &sv.Title, &sv.Description, &sv.DurationMinutes, &sv.Price, &sv.Channel, &sv.IsActive, &sv.IsSuspended,
 		&b.Teacher.ID, &b.Teacher.Name, &photo, &b.Parent.ID, &b.Parent.Name, &b.StartAt, &b.EndAt, &b.Price, &b.Status, &b.TopicNote,
 		&b.TeacherNotes, &b.CancelReason, &b.HoldExpiresAt, &b.OrderID, &b.PaymentStatus, &rid, &rating, &comment, &rcreated, &b.CreatedAt)
 	b.Teacher.PhotoURL = s.publicURL(photo)
@@ -573,7 +672,7 @@ func (s *Server) createBooking(c *gin.Context) {
 			WHERE teacher_id=$1 AND status='PENDING_PAYMENT' AND hold_expires_at <= now()`, svc.TeacherID); err != nil {
 			return err
 		}
-		ok, err := s.slotIsOffered(ctx, tx, svc.TeacherID, svc.DurationMinutes, req.StartAt, nil)
+		ok, err := s.slotIsOffered(ctx, tx, svc.TeacherID, svc.DurationMinutes, svc.Channel, req.StartAt, nil)
 		if err != nil {
 			return err
 		}
@@ -609,13 +708,14 @@ type bookingRow struct {
 	StartAt, EndAt                     time.Time
 	OrderID                            *uuid.UUID
 	Duration                           int
+	Channel                            string
 }
 
 func lockBooking(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*bookingRow, error) {
 	b := &bookingRow{}
-	err := tx.QueryRow(ctx, `SELECT b.id, b.service_id, b.teacher_id, b.parent_id, b.status, b.start_at, b.end_at, b.order_id, cs.duration_minutes
+	err := tx.QueryRow(ctx, `SELECT b.id, b.service_id, b.teacher_id, b.parent_id, b.status, b.start_at, b.end_at, b.order_id, cs.duration_minutes, cs.channel
 		FROM consultation_bookings b JOIN consultation_services cs ON cs.id=b.service_id WHERE b.id=$1 FOR UPDATE OF b`, id).
-		Scan(&b.ID, &b.ServiceID, &b.TeacherID, &b.ParentID, &b.Status, &b.StartAt, &b.EndAt, &b.OrderID, &b.Duration)
+		Scan(&b.ID, &b.ServiceID, &b.TeacherID, &b.ParentID, &b.Status, &b.StartAt, &b.EndAt, &b.OrderID, &b.Duration, &b.Channel)
 	if platform.IsNoRows(err) {
 		return nil, httpx.NotFound("Booking")
 	}
@@ -737,7 +837,7 @@ func (s *Server) rescheduleTx(ctx context.Context, tx pgx.Tx, b *bookingRow, sta
 	if err := s.checkBookingHorizon(start); err != nil { // TT-032, before any write
 		return err
 	}
-	ok, err := s.slotIsOffered(ctx, tx, b.TeacherID, b.Duration, start, &b.ID)
+	ok, err := s.slotIsOffered(ctx, tx, b.TeacherID, b.Duration, b.Channel, start, &b.ID)
 	if err != nil {
 		return err
 	}
@@ -995,7 +1095,7 @@ func (s *Server) adminServices(c *gin.Context) {
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		v := row{ServiceDTO: &ServiceDTO{}}
 		x := v.ServiceDTO
-		return v, r.Scan(&x.ID, &x.TeacherID, &x.Title, &x.Description, &x.DurationMinutes, &x.Price, &x.IsActive, &x.IsSuspended, &v.TeacherName)
+		return v, r.Scan(&x.ID, &x.TeacherID, &x.Title, &x.Description, &x.DurationMinutes, &x.Price, &x.Channel, &x.IsActive, &x.IsSuspended, &v.TeacherName)
 	})
 	if err != nil {
 		httpx.Fail(c, err)

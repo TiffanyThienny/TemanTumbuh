@@ -246,6 +246,7 @@ data class Service(
     val description: String = "",
     @SerialName("duration_minutes") val durationMinutes: Int,
     val price: Long,
+    val channel: String = "CHAT",
     @SerialName("is_active") val isActive: Boolean = true,
     @SerialName("is_suspended") val isSuspended: Boolean = false,
 )

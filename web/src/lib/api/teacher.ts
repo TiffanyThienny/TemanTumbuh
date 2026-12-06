@@ -60,7 +60,8 @@ export const teacherApi = {
   moderation: (mid: string, s?: AbortSignal) => api.get<ModerationEntry[]>(`teacher/materials/${id(mid)}/moderation`, undefined, s),
 
   services: (s?: AbortSignal) => api.get<Service[]>("teacher/services", undefined, s),
-  createService: (b: { title: string; description: string; duration_minutes: number; price: number }) => api.post<Service>("teacher/services", b),
+  createService: (b: { title: string; description: string; duration_minutes: number; price: number; channel?: "CHAT" | "VIDEO_CALL" | "BOTH" }) =>
+    api.post<Service>("teacher/services", b),
   updateService: (sid: string, b: Partial<Service>) => api.patch<Service>(`teacher/services/${id(sid)}`, b),
 
   availability: (s?: AbortSignal) => api.get<{ rules: AvailabilityRule[] } | AvailabilityRule[]>("teacher/availability", undefined, s),

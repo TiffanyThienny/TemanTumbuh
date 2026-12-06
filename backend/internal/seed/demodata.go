@@ -142,16 +142,18 @@ var demoProfiles = []demoProfile{
 }
 
 type demoService struct {
-	key, teacher, title, desc string
-	minutes                   int
-	price                     int64
+	key, teacher, title, desc, channel string
+	minutes                            int
+	price                              int64
 }
 
 var demoServices = []demoService{
-	{"s-calistung", "t-ani", "Konsultasi Calistung Awal", "Diskusi 30 menit tentang cara mengenalkan angka dan huruf di rumah (layanan demo).", 30, 75000},
-	{"s-pendampingan", "t-ani", "Pendampingan Belajar di Rumah", "Sesi 60 menit menyusun rutinitas belajar keluarga (layanan demo).", 60, 120000},
-	{"s-english", "t-bayu", "Konsultasi Bahasa Inggris Anak", "Sesi 45 menit memilih lagu dan kosakata bahasa Inggris untuk anak (layanan demo).", 45, 90000},
-	{"s-motorik", "t-citra", "Konsultasi Motorik dan Kemandirian", "Sesi 30 menit tentang kegiatan motorik halus di rumah (layanan demo).", 30, 60000},
+	{"s-calistung", "t-ani", "Konsultasi Chat Online (Calistung)", "Sesi chat online 30 menit di dalam aplikasi tentang cara mengenalkan angka dan huruf (layanan demo).", "CHAT", 30, 75000},
+	{"s-pendampingan", "t-ani", "Konsultasi Video Call (VC)", "Sesi video call online 60 menit di dalam aplikasi untuk menyusun rutinitas belajar anak (layanan demo).", "VIDEO_CALL", 60, 120000},
+	{"s-english", "t-bayu", "Konsultasi Chat Online (Bahasa Inggris)", "Sesi chat online 45 menit di dalam aplikasi memilih lagu dan kosakata bahasa Inggris untuk anak (layanan demo).", "CHAT", 45, 90000},
+	{"s-english-vc", "t-bayu", "Konsultasi Video Call (VC)", "Sesi video call online 60 menit di dalam aplikasi untuk latihan kosakata bahasa Inggris anak (layanan demo).", "VIDEO_CALL", 60, 130000},
+	{"s-motorik", "t-citra", "Konsultasi Chat Online (Motorik)", "Sesi chat online 30 menit di dalam aplikasi tentang kegiatan motorik halus di rumah (layanan demo).", "CHAT", 30, 60000},
+	{"s-motorik-vc", "t-citra", "Konsultasi Video Call (VC)", "Sesi video call online 60 menit di dalam aplikasi untuk pendampingan motorik dan kemandirian anak (layanan demo).", "VIDEO_CALL", 60, 110000},
 }
 
 type demoAvail struct {
@@ -598,8 +600,8 @@ func (b *demoBuilder) teacherSide() error {
 				created = p.verifiedAt + 1
 			}
 		}
-		if _, err := b.exec("consultation_services", `INSERT INTO consultation_services (id, teacher_id, title, description, duration_minutes, price, created_at, updated_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$7) ON CONFLICT (id) DO NOTHING`, sid(s.key), uid(s.teacher), s.title, s.desc, s.minutes, s.price, b.at(created)); err != nil {
+		if _, err := b.exec("consultation_services", `INSERT INTO consultation_services (id, teacher_id, title, description, duration_minutes, price, channel, created_at, updated_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) ON CONFLICT (id) DO NOTHING`, sid(s.key), uid(s.teacher), s.title, s.desc, s.minutes, s.price, s.channel, b.at(created)); err != nil {
 			return err
 		}
 	}

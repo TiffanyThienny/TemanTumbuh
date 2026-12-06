@@ -1066,7 +1066,7 @@
     <string name="order_meta_code">ID pesanan</string>
     <string name="order_meta_expiry">Bayar sebelum</string>
     <string name="teacher_expertise_label">Bidang keahlian</string>
-    <string name="teacher_online_only_note">Konsultasi dilakukan secara online di dalam aplikasi (tidak ada pendampingan tatap muka di rumah). Riwayat chat tersimpan otomatis.</string>
+    <string name="teacher_online_only_note">Semua konsultasi dilakukan secara online di dalam aplikasi melalui Chat atau Video Call (VC), tanpa kunjungan ke rumah. Riwayat sesi tersimpan otomatis.</string>
     <string name="reviews_show_more">Lihat semua ulasan (%1$d)</string>
     <string name="booking_waiting_teacher_note">Menunggu persetujuan guru. Perubahan jadwal atau pembatalan bisa dilakukan maksimal 48 jam (H-2) sebelum jadwal.</string>
     <string name="booking_confirmed_note">Jadwal sudah disetujui guru. Ruang konsultasi akan terbuka sesuai jadwal.</string>
@@ -1077,4 +1077,7 @@
     <string name="field_phone_id_local_helper">Contoh: 81234567890 (otomatis diawali +62)</string>
     <string name="field_phone_intl_helper">Masukkan nomor HP tanpa kode negara</string>
     <string name="home_no_bookings_sub">Pilih guru PAUD dan atur jadwal konsultasi online untuk mendampingi si kecil.</string>
+    <string name="child_form_intro">Isi data singkat si kecil agar materi belajar lebih sesuai usianya.</string>
+    <string name="child_form_header">Data Belajar Anak</string>
+    <string name="store_recommended_for">Sesuai profil %1$s</string>
 </resources>

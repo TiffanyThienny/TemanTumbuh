@@ -12,6 +12,9 @@ import { Icon } from "@/components/ui/icon";
 import { PasswordChecklist } from "@/components/ui/password-checklist";
 import { PASSWORD_HINT } from "@/lib/validation/password";
 import { PHONE_HINT } from "@/lib/validation/phone";
+import { FILE_RULES, validateFile } from "@/lib/validation/material";
+import { uploadWithProgress } from "@/lib/api/client";
+import { formatBytes } from "@/lib/format";
 
 const INITIAL = { name: "", email: "", password: "", confirm_password: "", phone: "", bio: "", expertise: [] as string[], terms: false };
 
@@ -37,6 +40,14 @@ export function registerErrorResult(status: number, error: { code?: string; deta
 }
 
 function FormSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  const [legalOpen, setLegalOpen] = useState<"terms" | "privacy" | null>(null);
+  const [legalOpened, setLegalOpened] = useState(false);
+
+  const openLegal = (tab: "terms" | "privacy") => {
+    setLegalOpened(true);
+    setLegalOpen(tab);
+  };
+
   return (
     <fieldset className="flex min-w-0 flex-col gap-4 border-t border-border pt-5 first-of-type:border-t-0 first-of-type:pt-0">
       <legend className="mb-1 w-full">
@@ -56,12 +67,35 @@ export function RegisterForm() {
   const [done, setDone] = useState(false);
   const inFlight = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const docInputRef = useRef<HTMLInputElement>(null);
+  const [legalOpen, setLegalOpen] = useState<"terms" | "privacy" | null>(null);
+  const [legalOpened, setLegalOpened] = useState(false);
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [docError, setDocError] = useState<string | null>(null);
+
+  const openLegal = (tab: "terms" | "privacy") => {
+    setLegalOpened(true);
+    setLegalOpen(tab);
+  };
+
+  const pickDoc = (file: File | undefined) => {
+    if (!file) return;
+    const err = validateFile(file, "VERIFICATION");
+    if (err) {
+      setDocError(err);
+      return;
+    }
+    setDocError(null);
+    setDocFile(file);
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (inFlight.current) return;
     setFormError(null);
-    if (!form.submit()) {
+    const formOk = form.submit();
+    if (!docFile) setDocError("Unggah dokumen verifikasi (KTP/Ijazah/Sertifikat) terlebih dahulu.");
+    if (!formOk || !docFile) {
       focusFirstInvalid(formRef.current);
       return;
     }
@@ -81,6 +115,10 @@ export function RegisterForm() {
         focusFirstInvalid(formRef.current);
         return;
       }
+      const fd = new FormData();
+      fd.set("note", values.bio.trim() || "Pendaftaran guru baru");
+      fd.set("document", docFile);
+      await uploadWithProgress("teacher/verification", fd).promise;
       setDone(true);
     } catch {
       setFormError("Server tidak dapat dihubungi. Periksa koneksi internet kamu lalu coba lagi.");
@@ -98,10 +136,10 @@ export function RegisterForm() {
         </span>
         <h1 className="mt-4 text-2xl leading-8 font-bold">Akun menunggu verifikasi admin</h1>
         <p className="mt-2 text-on-surface-variant">
-          Terima kasih sudah mendaftar. Admin TemanTumbuh akan meninjau data kamu. Sambil menunggu, kamu bisa melengkapi profil dan menyiapkan draf materi.
+          Terima kasih sudah mendaftar dan mengunggah dokumen verifikasi. Admin TemanTumbuh akan meninjau pengajuan kamu sebelum dasbor guru dibuka.
         </p>
-        <LinkButton href="/teacher/dashboard" className="mt-6">
-          Ke Dasbor Guru
+        <LinkButton href="/teacher/profile" className="mt-6">
+          Lihat Status Verifikasi
         </LinkButton>
       </div>
     );
@@ -219,20 +257,62 @@ export function RegisterForm() {
             onChange={(e) => form.setValue("bio", e.target.value)}
             onBlur={() => form.blur("bio")}
           />
+          <div className="rounded-lg border border-border p-3">
+            <p className="text-sm font-medium">
+              Dokumen verifikasi (KTP / Ijazah / Sertifikat) <span className="text-error">*</span>
+            </p>
+            <p className="mt-0.5 text-xs text-muted">{FILE_RULES.VERIFICATION.hint}</p>
+            <input
+              ref={docInputRef}
+              type="file"
+              accept={FILE_RULES.VERIFICATION.accept}
+              className="sr-only"
+              onChange={(e) => pickDoc(e.target.files?.[0])}
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" variant="secondary" icon="upload" onClick={() => docInputRef.current?.click()}>
+                {docFile ? "Ganti Dokumen" : "Pilih Dokumen"}
+              </Button>
+              {docFile ? (
+                <span className="text-xs text-on-surface-variant">
+                  {docFile.name} ({formatBytes(docFile.size)})
+                </span>
+              ) : null}
+            </div>
+            {docError ? (
+              <p role="alert" className="mt-1.5 text-xs font-medium text-error">
+                {docError}
+              </p>
+            ) : null}
+          </div>
         </FormSection>
 
         <FormSection title="Persetujuan">
-          <Checkbox
-            name="terms"
-            required
-            label="Saya menyetujui syarat dan ketentuan serta kebijakan privasi TemanTumbuh."
-            checked={values.terms}
-            error={errors.terms}
-            onChange={(v) => {
-              form.setValue("terms", v);
-              form.touch("terms");
-            }}
-          />
+          <div className="space-y-2">
+            <Checkbox
+              name="terms"
+              required
+              disabled={!legalOpened}
+              label="Saya sudah membaca dan menyetujui Syarat & Ketentuan serta Kebijakan Privasi TemanTumbuh."
+              checked={values.terms}
+              error={errors.terms}
+              onChange={(v) => {
+                form.setValue("terms", v);
+                form.touch("terms");
+              }}
+            />
+            <div className="flex flex-wrap items-center gap-3 pl-7 text-xs">
+              {!legalOpened ? (
+                <span className="text-muted">Buka dan baca dulu sebelum mencentang:</span>
+              ) : null}
+              <button type="button" onClick={() => openLegal("terms")} className="tt-link font-medium">
+                Baca Syarat &amp; Ketentuan
+              </button>
+              <button type="button" onClick={() => openLegal("privacy")} className="tt-link font-medium">
+                Baca Kebijakan Privasi
+              </button>
+            </div>
+          </div>
         </FormSection>
 
         <Button type="submit" loading={busy} className="w-full">
@@ -245,6 +325,75 @@ export function RegisterForm() {
           Masuk
         </Link>
       </p>
+
+      {legalOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={legalOpen === "terms" ? "Syarat & Ketentuan" : "Kebijakan Privasi"}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div className="max-h-[85vh] w-full max-w-lg overflow-hidden rounded-xl border border-border bg-surface shadow-lg">
+            <div className="flex items-center justify-between border-b border-border px-5 py-3">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLegalOpen("terms")}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${legalOpen === "terms" ? "bg-primary text-on-primary" : "text-muted hover:bg-surface-variant"}`}
+                >
+                  Syarat &amp; Ketentuan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLegalOpen("privacy")}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${legalOpen === "privacy" ? "bg-primary text-on-primary" : "text-muted hover:bg-surface-variant"}`}
+                >
+                  Kebijakan Privasi
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLegalOpen(null)}
+                className="rounded-md px-2 py-1 text-sm text-muted hover:bg-surface-variant"
+              >
+                Tutup
+              </button>
+            </div>
+            <div className="max-h-[60vh] space-y-3 overflow-y-auto px-5 py-4 text-sm leading-relaxed text-on-surface">
+              {legalOpen === "terms" ? (
+                <>
+                  <p className="text-xs text-muted">Draf. Teks ini masih ditinjau dan akan diganti dengan versi final.</p>
+                  <h3 className="font-semibold">1. Tentang TemanTumbuh</h3>
+                  <p>TemanTumbuh membantu orang tua mendampingi anak belajar di rumah bersama guru terverifikasi.</p>
+                  <h3 className="font-semibold">2. Akun Guru &amp; Verifikasi</h3>
+                  <p>Akun guru harus diverifikasi oleh Admin sebelum dapat mengelola materi, jadwal, atau sesi konsultasi.</p>
+                  <h3 className="font-semibold">3. Materi &amp; Konsultasi</h3>
+                  <p>Materi yang diunggah akan ditinjau Admin terlebih dahulu. Konsultasi dilakukan secara online di dalam aplikasi TemanTumbuh.</p>
+                  <h3 className="font-semibold">4. Perubahan</h3>
+                  <p>Syarat ini dapat diperbarui sewaktu-waktu dan perubahan penting akan diberitahukan di aplikasi.</p>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-muted">Draf. Teks ini masih ditinjau dan akan diganti dengan versi final.</p>
+                  <h3 className="font-semibold">1. Data yang Kami Simpan</h3>
+                  <p>Nama, email, nomor HP (opsional), keahlian, bio, serta dokumen verifikasi guru.</p>
+                  <h3 className="font-semibold">2. Penggunaan Data</h3>
+                  <p>Untuk verifikasi akun guru, penayangan profil dan materi ke orang tua, konsultasi, serta pencairan pendapatan.</p>
+                  <h3 className="font-semibold">3. Hak Anda</h3>
+                  <p>Anda dapat memperbarui profil dan data akun Anda melalui halaman Profil setelah masuk.</p>
+                  <h3 className="font-semibold">4. Kontak</h3>
+                  <p>Hubungi admin TemanTumbuh jika ada pertanyaan terkait privasi.</p>
+                </>
+              )}
+            </div>
+            <div className="flex justify-end border-t border-border px-5 py-3">
+              <Button type="button" onClick={() => setLegalOpen(null)}>
+                Saya Mengerti
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

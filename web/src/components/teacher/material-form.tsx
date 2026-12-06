@@ -57,17 +57,12 @@ export function FormSection({
   const id = useId();
   const body = <div className="flex flex-col gap-4">{children}</div>;
   return (
-    <section aria-labelledby={`${id}-t`} className="rounded-lg bg-surface p-4 shadow-1 sm:p-5">
-      <div className="mb-4 flex items-start gap-3">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-container text-sm font-bold text-on-primary-container" aria-hidden="true">
-          {step}
-        </span>
-        <div className="min-w-0">
-          <h2 id={`${id}-t`} className="text-base leading-7 font-semibold">
-            {title}
-          </h2>
-          {description ? <div className="text-sm text-muted">{description}</div> : null}
-        </div>
+    <section aria-labelledby={`${id}-t`} className="rounded-xl border border-border bg-surface p-5 shadow-1">
+      <div className="mb-4 border-b border-border/70 pb-3">
+        <h2 id={`${id}-t`} className="text-base leading-6 font-semibold text-on-surface">
+          {title}
+        </h2>
+        {description ? <div className="mt-0.5 text-sm text-muted">{description}</div> : null}
       </div>
       {as === "fieldset" ? (
         <fieldset disabled={disabled} aria-labelledby={`${id}-t`} className="min-w-0">

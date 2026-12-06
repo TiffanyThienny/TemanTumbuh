@@ -225,6 +225,8 @@ export interface Subscription {
   created_at: string;
 }
 
+export type ConsultationChannel = "CHAT" | "VIDEO_CALL" | "BOTH";
+
 export interface Service {
   id: string;
   teacher_id: string;
@@ -232,6 +234,7 @@ export interface Service {
   description: string;
   duration_minutes: number;
   price: number;
+  channel?: ConsultationChannel;
   is_active: boolean;
   is_suspended: boolean;
   /** Present on admin listings. */
@@ -328,8 +331,10 @@ export interface TeacherDashboard {
 
 export interface AvailabilityRule {
   weekday: number; // 0 = Sunday
+  specific_date?: string | null; // YYYY-MM-DD (Asia/Jakarta); null/undefined = weekly recurring
   start_time: string; // HH:MM
   end_time: string; // HH:MM
+  channel?: ConsultationChannel; // CHAT | VIDEO_CALL | BOTH
 }
 
 export interface EarningsSummary {

@@ -1,10 +1,12 @@
 package id.temantumbuh.app.ui.notifications
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -170,32 +172,61 @@ fun NotificationsScreen(repo: NotificationRepository, onBack: () -> Unit, naviga
 private fun NotificationRow(n: Notification, vm: NotificationsViewModel, navigate: (String) -> Unit) {
     val unread = n.readAt == null
     val a11y = notificationA11y(n).asString()
-    Card(
+    val cs = MaterialTheme.colorScheme
+    val (iconBg, iconFg) = when (n.category) {
+        "PAYMENT" -> TtTheme.colors.infoContainer to TtTheme.colors.onInfoContainer
+        "MATERIAL" -> TtTheme.colors.accentContainer to TtTheme.colors.onAccentContainer
+        "EARNINGS" -> cs.tertiaryContainer to cs.onTertiaryContainer
+        else -> cs.secondaryContainer to cs.primary
+    }
+    Surface(
         onClick = { vm.open(n); DeepLinkParser.parse(n.deepLink)?.let(navigate) },
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = TtElevation.level1),
+        color = if (unread) cs.secondaryContainer.copy(alpha = 0.35f) else cs.surface,
+        border = BorderStroke(
+            TtBorderWidth.hairline,
+            if (unread) cs.primary.copy(alpha = 0.28f) else cs.outlineVariant,
+        ),
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = a11y },
     ) {
-        Row(Modifier.height(IntrinsicSize.Min)) {
-            // Unread: 4dp primary bar + dot + "Baru" text + bold title (never colour alone).
-            Box(Modifier.width(TtBorderWidth.indicator).fillMaxHeight().background(if (unread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface))
-            Row(Modifier.weight(1f).padding(TtSpacing.cardPadding), verticalAlignment = Alignment.Top) {
-                Surface(shape = TtPillShape, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-                    Icon(categoryIcon(n.category), contentDescription = null, modifier = Modifier.padding(TtSpacing.s2).size(TtIconSize.md))
-                }
-                Spacer(Modifier.width(TtSpacing.s3))
-                Column(Modifier.weight(1f)) {
+        Row(
+            Modifier.padding(TtSpacing.s4),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3),
+        ) {
+            Box(
+                Modifier.size(TtSize.avatar).background(iconBg, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(categoryIcon(n.category), contentDescription = null, tint = iconFg, modifier = Modifier.size(TtIconSize.md))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2),
+                ) {
                     if (unread) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(TtSize.unreadDot).background(MaterialTheme.colorScheme.primary, TtPillShape))
-                            Spacer(Modifier.width(TtSpacing.s1))
-                            Text(stringResource(R.string.badge_new), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        }
+                        Box(Modifier.size(TtSize.unreadDot).background(cs.primary, CircleShape))
                     }
-                    Text(n.title, fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.titleSmall)
-                    if (n.body.isNotBlank()) Text(n.body, style = MaterialTheme.typography.bodyMedium)
-                    Text(relativeTime(n.createdAt).asString(), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
+                    Text(
+                        n.title,
+                        style = TtTypeA.rowTitle,
+                        fontWeight = if (unread) FontWeight.Bold else FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        relativeTime(n.createdAt).asString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TtTheme.colors.mutedText,
+                    )
+                }
+                if (n.body.isNotBlank()) {
+                    Text(
+                        n.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TtTheme.colors.mutedText,
+                    )
                 }
             }
         }

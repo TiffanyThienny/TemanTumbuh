@@ -110,6 +110,16 @@ func (s *Server) publicTeacher(c *gin.Context) {
 		if err != nil {
 			return nil, err
 		}
+		if len(svcs) == 0 {
+			var hasAvail, hasAnySvc bool
+			if err := s.DB.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM teacher_availability WHERE teacher_id=$1), EXISTS(SELECT 1 FROM consultation_services WHERE teacher_id=$1)`, id).Scan(&hasAvail, &hasAnySvc); err == nil && hasAvail && !hasAnySvc {
+				if err := ensureDefaultOnlineServices(ctx, s.DB.Pool, id); err == nil {
+					if reloaded, err := s.listServices(ctx, s.DB.Pool, id, true); err == nil {
+						svcs = reloaded
+					}
+				}
+			}
+		}
 		t.RejectionReason = nil
 		return &publicTeacherDTO{Profile: t, Services: svcs, RatingAvg: t.RatingAvg, RatingCount: t.RatingCount}, nil
 	})

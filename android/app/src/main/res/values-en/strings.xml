@@ -1102,4 +1102,7 @@
     <string name="field_phone_id_local_helper">Example: 81234567890 (uses +62 prefix)</string>
     <string name="field_phone_intl_helper">Enter mobile number without country code</string>
     <string name="home_no_bookings_sub">Choose a teacher and book an online consultation to support your child.</string>
+    <string name="child_form_intro">Add your child\'s details so learning suggestions match their age.</string>
+    <string name="child_form_header">Child Learning Profile</string>
+    <string name="store_recommended_for">For %1$s</string>
 </resources>

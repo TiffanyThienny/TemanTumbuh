@@ -607,7 +607,7 @@ func (s *Server) fulfilConsultation(ctx context.Context, tx pgx.Tx, orderID, par
 		if err != nil {
 			return err
 		}
-		_, err = sp.Exec(ctx, `UPDATE consultation_bookings SET status='WAITING_CONFIRMATION', hold_expires_at=NULL, cancel_reason=NULL, order_id=$2, updated_at=now() WHERE id=$1`, b.ID, orderID)
+		_, err = sp.Exec(ctx, `UPDATE consultation_bookings SET status='CONFIRMED', hold_expires_at=NULL, cancel_reason=NULL, order_id=$2, updated_at=now() WHERE id=$1`, b.ID, orderID)
 		if platform.IsExclusionViolation(err) {
 			_ = sp.Rollback(ctx)
 			slotOK = false

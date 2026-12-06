@@ -89,6 +89,8 @@ func (s *Server) Router() *gin.Engine {
 	a.POST("/login", authLimiter.middleware(), s.login)
 	a.POST("/verify-email", authLimiter.middleware(), s.verifyEmail)
 	a.POST("/verify-email/resend", authLimiter.middleware(), s.resendVerification)
+	a.POST("/forgot-password", authLimiter.middleware(), s.forgotPassword)
+	a.POST("/reset-password", authLimiter.middleware(), s.resetPassword)
 	a.POST("/refresh", refreshLimiter.middleware(), s.refresh)
 	a.POST("/logout", refreshLimiter.middleware(), s.logout)
 

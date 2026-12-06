@@ -87,7 +87,21 @@ fun MarketplaceScreen(container: AppContainer, navigate: (String) -> Unit) {
     // TT-030: owned materials are hidden; re-read ownership whenever the store is shown again (e.g. after a
     // checkout), so a verified purchase leaves the store and shows in Materi Saya.
     var resumed by remember { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (resumed) vm.refreshOwnership(); resumed = true }
+    suspend fun syncChildProfile() {
+        val list = container.demo.children.load().getOrDefault(emptyList())
+        val selId = container.demo.children.selectedId()
+        val child = list.firstOrNull { it.profile.id == selId } ?: list.firstOrNull()
+        vm.setChildProfile(child?.profile?.nickname, child?.profile?.learningNeeds.orEmpty())
+    }
+    LaunchedEffect(Unit) { syncChildProfile() }
+    val scopeSync = rememberCoroutineScope()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (resumed) {
+            vm.refreshOwnership()
+            scopeSync.launch { syncChildProfile() }
+        }
+        resumed = true
+    }
     val keyboard = LocalSoftwareKeyboardController.current
     // Category and sort are visible controls; the sheet holds price and subscription access.
     val chips = remember(s.filters, s.categories) {
@@ -258,7 +272,8 @@ private fun MarketplaceResults(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(s.visibleItems, key = { it.id }) { m ->
-                        MaterialRow(m, accessKind(m, accessById[m.id])) { navigate(Routes.material(m.id)) }
+                        val recommendedFor = s.childName?.takeIf { s.childNeeds.isNotEmpty() && matchesChildNeeds(m, s.childNeeds) }
+                        MaterialRow(m, accessKind(m, accessById[m.id]), recommendedFor = recommendedFor) { navigate(Routes.material(m.id)) }
                     }
                     if (s.loading) {
                         item(key = "loading") {
@@ -398,7 +413,7 @@ private fun MaterialTypeIcon(type: String, tint: androidx.compose.ui.graphics.Co
 /** Marketplace row (A-06): thumbnail, title, teacher · language, price and access tags. One touch target. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MaterialRow(m: Material, kind: MaterialAccessKind, onClick: () -> Unit) {
+private fun MaterialRow(m: Material, kind: MaterialAccessKind, recommendedFor: String? = null, onClick: () -> Unit) {
     val accessTag = accessTagLabel(kind)?.asString()
     val subTag = m.subscriptionEligible && m.price > 0
     val subLabel = stringResource(R.string.ownership_subscription)
@@ -427,6 +442,7 @@ private fun MaterialRow(m: Material, kind: MaterialAccessKind, onClick: () -> Un
                     verticalArrangement = Arrangement.spacedBy(TtSpacing.s1),
                 ) {
                     Text(price, style = TtTypeA.rowTitle, modifier = Modifier.align(Alignment.CenterVertically))
+                    if (recommendedFor != null) TtStatusTag(stringResource(R.string.store_recommended_for, recommendedFor), BadgeTone.INFO, Modifier.align(Alignment.CenterVertically))
                     if (subTag) TtStatusTag(subLabel, BadgeTone.NEUTRAL, Modifier.align(Alignment.CenterVertically))
                     if (accessTag != null) TtStatusTag(accessTag, BadgeTone.SUCCESS, Modifier.align(Alignment.CenterVertically))
                     if (kind.isSimulated) TtSimulatedTag(Modifier.align(Alignment.CenterVertically))

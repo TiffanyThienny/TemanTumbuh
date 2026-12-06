@@ -34,6 +34,7 @@ const INITIAL = { email: "", password: "" };
 export function LoginForm() {
   const params = useSearchParams();
   const reason = params.get("reason");
+  const resetOk = params.get("reset") === "1";
   const form = useFormValidation(loginSchema, INITIAL);
   const { values, errors } = form;
   const [formError, setFormError] = useState<string | null>(null);
@@ -87,6 +88,7 @@ export function LoginForm() {
       <p className="mt-1 text-on-surface-variant">Masuk ke dasbor Guru atau panel Admin TemanTumbuh.</p>
       {/* Banners carry role="alert"/"status" themselves; no extra aria-live wrapper (double announcement). */}
       <div className="mt-4 space-y-3 empty:hidden">
+        {resetOk ? <Banner tone="success">Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru Anda.</Banner> : null}
         {notice ? <Banner tone={notice.tone}>{notice.text}</Banner> : null}
         {formError ? <Banner tone="error">{formError}</Banner> : null}
       </div>
@@ -121,7 +123,12 @@ export function LoginForm() {
           Masuk
         </Button>
       </form>
-      <p className="mt-4 text-sm text-muted">Lupa kata sandi? Hubungi admin TemanTumbuh untuk bantuan pemulihan akun.</p>
+      <p className="mt-4 text-sm text-muted">
+        Lupa kata sandi?{" "}
+        <Link href="/forgot-password" className="tt-link font-medium">
+          Reset kata sandi lewat email
+        </Link>
+      </p>
       <div className="mt-6 border-t border-border pt-4 text-sm">
         <p>
           Guru baru?{" "}

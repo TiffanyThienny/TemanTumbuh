@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api/errors";
 import type { MeResponse } from "@/lib/api/types";
 import { homeForRole } from "@/lib/auth/route-access";
 import { AppShell } from "./app-shell";
+import { TeacherVerificationGate } from "./teacher-verification-gate";
 
 /**
  * Server layout for a role area. Loads /me with the cookie token (no-store).
@@ -27,7 +28,7 @@ export async function RoleLayout({ role, children }: { role: "TEACHER" | "ADMIN"
   if (target) redirect(target);
   return (
     <AppShell role={role} me={me}>
-      {children}
+      {role === "TEACHER" ? <TeacherVerificationGate me={me}>{children}</TeacherVerificationGate> : children}
     </AppShell>
   );
 }

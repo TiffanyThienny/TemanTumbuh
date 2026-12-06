@@ -185,6 +185,10 @@ describe("RegisterForm", () => {
     fireEvent.change(screen.getByLabelText(/^Nomor HP/), { target: { value: "081234567890" } });
     fireEvent.change(screen.getByLabelText(/^Kata sandi/), { target: { value: "Guru#12345" } });
     fireEvent.change(screen.getByLabelText(/^Ulangi kata sandi/), { target: { value: "Guru#12345" } });
+    fireEvent.click(screen.getByRole("button", { name: /Baca Syarat/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Saya Mengerti/i }));
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, { target: { files: [new File(["%PDF-1.4"], "ktp.pdf", { type: "application/pdf" })] } });
     fireEvent.click(screen.getByRole("checkbox"));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Daftar" }));

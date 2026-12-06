@@ -99,7 +99,7 @@ func TestConsultationPaymentFlowAndLatePaymentRefund(t *testing.T) {
 	_, codeB := orderCode(o2)
 	e.must(e.notification(codeB, "settlement", "", "50000.00"), 200)
 	gb := e.must(e.do("GET", "/bookings/"+bookingB, b.Token, nil), 200)
-	if gb.data()["status"] != "WAITING_CONFIRMATION" {
+	if gb.data()["status"] != "CONFIRMED" {
 		t.Fatalf("B booking: %v", gb.data()["status"])
 	}
 	e.must(e.do("GET", "/bookings/"+bookingB, a.Token, nil), 404) // cross-user access denied
@@ -120,14 +120,10 @@ func TestConsultationPaymentFlowAndLatePaymentRefund(t *testing.T) {
 		t.Fatal("double booking")
 	}
 
-	// Teacher confirms without a meeting link (TT-031, ADR 0019): sending meeting_url is refused.
+	// Legacy /accept endpoint still rejects meeting_url and other teachers (tested on WAITING_CONFIRMATION in consultation_sessions_test.go).
 	e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/accept", cs.teacher.Token, map[string]any{"meeting_url": "https://meet.example/abc"}), 422)
 	other := e.verifiedTeacher()
 	e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/accept", other.Token, nil), 404)
-	acc := e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/accept", cs.teacher.Token, nil), 200)
-	if _, present := acc.data()["meeting_url"]; acc.data()["status"] != "CONFIRMED" || present {
-		t.Fatalf("not confirmed or meeting_url returned: %v", acc.data())
-	}
 	e.must(e.do("POST", "/teacher/bookings/"+bookingB+"/complete", cs.teacher.Token, nil), 409) // not started yet
 	e.must(e.do("POST", "/bookings/"+bookingB+"/review", b.Token, map[string]any{"rating": 5}), 409)
 	// Commission stays PENDING until the consultation is completed.
@@ -141,5 +137,75 @@ func TestConsultationPaymentFlowAndLatePaymentRefund(t *testing.T) {
 	}
 	if e.count(`SELECT count(*) FROM notifications WHERE user_id=$1 AND type='BOOKING_CANCELLED'`, cs.teacher.ID) != 1 {
 		t.Fatal("teacher not notified of cancellation")
+	}
+}
+
+func TestAvailabilityAutoCreatesDefaultService(t *testing.T) {
+	e := newEnv(t)
+	tc := e.verifiedTeacher()
+	// Warm public teacher cache while teacher still has 0 services.
+	before := e.must(e.do("GET", "/teachers/"+tc.ID, "", nil), 200)
+	if len(before.data()["services"].([]any)) != 0 {
+		t.Fatalf("expected 0 services initially, got %v", before.data()["services"])
+	}
+	// Setting availability automatically provisions a default active online service and clears cache.
+	targetDay := time.Now().In(jakarta).AddDate(0, 0, 3)
+	e.must(e.do("PUT", "/teacher/availability", tc.Token, map[string]any{
+		"rules": []map[string]any{{"weekday": int(targetDay.Weekday()), "start_time": "09:00", "end_time": "11:00"}},
+	}), 200)
+	after := e.must(e.do("GET", "/teachers/"+tc.ID, "", nil), 200)
+	svcs := after.data()["services"].([]any)
+	if len(svcs) != 2 {
+		t.Fatalf("expected 2 auto-created services (Chat & VC), got %d", len(svcs))
+	}
+	svcID := svcs[0].(map[string]any)["id"].(string)
+	sl := e.must(e.do("GET", "/teachers/"+tc.ID+"/slots?service_id="+svcID+"&days=7", "", nil), 200)
+	if len(sl.list()) == 0 {
+		t.Fatal("expected slots to be generated for auto-created service")
+	}
+}
+
+func TestDateSpecificChannelSlotsAndMutualExclusion(t *testing.T) {
+	e := newEnv(t)
+	tc := e.verifiedTeacher()
+	chatSvc := e.must(e.do("POST", "/teacher/services", tc.Token, map[string]any{
+		"title": "Konsultasi Chat", "duration_minutes": 30, "price": 50000, "channel": "CHAT",
+	}), 201).data()["id"].(string)
+	vcSvc := e.must(e.do("POST", "/teacher/services", tc.Token, map[string]any{
+		"title": "Konsultasi VC", "duration_minutes": 30, "price": 80000, "channel": "VIDEO_CALL",
+	}), 201).data()["id"].(string)
+
+	day1 := time.Now().In(jakarta).AddDate(0, 0, 3).Format("2006-01-02")
+	day2 := time.Now().In(jakarta).AddDate(0, 0, 4).Format("2006-01-02")
+	// day1: 09:00-10:00 BOTH, 10:00-11:00 VIDEO_CALL only. day2: 11:00-12:00 CHAT only.
+	e.must(e.do("PUT", "/teacher/availability", tc.Token, map[string]any{
+		"rules": []map[string]any{
+			{"weekday": 0, "specific_date": day1, "start_time": "09:00", "end_time": "10:00", "channel": "BOTH"},
+			{"weekday": 0, "specific_date": day1, "start_time": "10:00", "end_time": "11:00", "channel": "VIDEO_CALL"},
+			{"weekday": 0, "specific_date": day2, "start_time": "11:00", "end_time": "12:00", "channel": "CHAT"},
+		},
+	}), 200)
+
+	// VC on day1 gets 4 slots (09:00, 09:30, 10:00, 10:30); Chat on day1 gets only 2 (09:00, 09:30).
+	vcSlotsDay1 := e.must(e.do("GET", "/teachers/"+tc.ID+"/slots?service_id="+vcSvc+"&from="+day1+"&days=1", "", nil), 200).list()
+	chatSlotsDay1 := e.must(e.do("GET", "/teachers/"+tc.ID+"/slots?service_id="+chatSvc+"&from="+day1+"&days=1", "", nil), 200).list()
+	if len(vcSlotsDay1) != 4 || len(chatSlotsDay1) != 2 {
+		t.Fatalf("unexpected slot counts: vc=%d chat=%d", len(vcSlotsDay1), len(chatSlotsDay1))
+	}
+	// VC on day2 gets 0 slots (day2 is CHAT only).
+	vcSlotsDay2 := e.must(e.do("GET", "/teachers/"+tc.ID+"/slots?service_id="+vcSvc+"&from="+day2+"&days=1", "", nil), 200).list()
+	if len(vcSlotsDay2) != 0 {
+		t.Fatalf("expected 0 VC slots on chat-only date, got %d", len(vcSlotsDay2))
+	}
+
+	// Booking the 09:00 BOTH slot via VC blocks 09:00 for Chat too.
+	parent := e.register(auth.RoleParent)
+	slot0900 := vcSlotsDay1[0].(map[string]any)["start_at"].(string)
+	e.must(e.do("POST", "/bookings", parent.Token, map[string]any{
+		"service_id": vcSvc, "start_at": slot0900, "topic_note": "Booking VC",
+	}), 201)
+	chatSlotsAfter := e.must(e.do("GET", "/teachers/"+tc.ID+"/slots?service_id="+chatSvc+"&from="+day1+"&days=1", "", nil), 200).list()
+	if len(chatSlotsAfter) != 1 {
+		t.Fatalf("expected Chat slots on day1 to drop from 2 to 1 after VC booking, got %d", len(chatSlotsAfter))
 	}
 }
