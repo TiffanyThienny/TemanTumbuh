@@ -143,9 +143,9 @@ fun NotificationsScreen(repo: NotificationRepository, onBack: () -> Unit, naviga
                     }
                     return@Column
                 }
-                val unread = list.count { it.readAt == null }
-                val today = LocalDate.now(JAKARTA)
-                val (todays, older) = list.partition { parseInstant(it.createdAt)?.atZone(JAKARTA)?.toLocalDate() == today }
+                // TT-040: unread first, in their own group, then the ones already read.
+                val (fresh, seen) = list.partition { it.readAt == null }
+                val unread = fresh.size
                 LazyColumn(contentPadding = PaddingValues(TtSpacing.screen), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
                     // Summary + "Tandai semua dibaca" in the list (always reachable, never truncated in the top bar).
                     item(key = "summary") {
@@ -160,8 +160,14 @@ fun NotificationsScreen(repo: NotificationRepository, onBack: () -> Unit, naviga
                         }
                     }
                     message?.let { m -> item(key = "msg") { ErrorBanner(m, onDismiss = vm::dismissMessage) } }
-                    if (todays.isNotEmpty()) { item(key = "h-today") { SectionTitle(stringResource(R.string.section_today)) }; items(todays, key = { it.id }) { NotificationRow(it, vm, navigate) } }
-                    if (older.isNotEmpty()) { item(key = "h-older") { SectionTitle(stringResource(R.string.section_earlier)) }; items(older, key = { it.id }) { NotificationRow(it, vm, navigate) } }
+                    if (fresh.isNotEmpty()) {
+                        item(key = "h-unread") { SectionTitle(stringResource(R.string.section_unread, fresh.size)) }
+                        items(fresh, key = { it.id }) { NotificationRow(it, vm, navigate) }
+                    }
+                    if (seen.isNotEmpty()) {
+                        item(key = "h-read") { SectionTitle(stringResource(R.string.section_read)) }
+                        items(seen, key = { it.id }) { NotificationRow(it, vm, navigate) }
+                    }
                 }
             }
         }
@@ -173,58 +179,57 @@ private fun NotificationRow(n: Notification, vm: NotificationsViewModel, navigat
     val unread = n.readAt == null
     val a11y = notificationA11y(n).asString()
     val cs = MaterialTheme.colorScheme
-    val (iconBg, iconFg) = when (n.category) {
-        "PAYMENT" -> TtTheme.colors.infoContainer to TtTheme.colors.onInfoContainer
-        "MATERIAL" -> TtTheme.colors.accentContainer to TtTheme.colors.onAccentContainer
-        "EARNINGS" -> cs.tertiaryContainer to cs.onTertiaryContainer
+    val (iconBg, iconFg) = when {
+        !unread -> TtTheme.colors.neutralContainer to TtTheme.colors.mutedText
+        n.category == "PAYMENT" -> TtTheme.colors.infoContainer to TtTheme.colors.onInfoContainer
+        n.category == "MATERIAL" -> TtTheme.colors.accentContainer to TtTheme.colors.onAccentContainer
+        n.category == "EARNINGS" -> cs.tertiaryContainer to cs.onTertiaryContainer
         else -> cs.secondaryContainer to cs.primary
     }
+    // Unread: sage panel, green edge bar, bold title and a "Baru" tag. Read: plain surface, muted text.
     Surface(
         onClick = { vm.open(n); DeepLinkParser.parse(n.deepLink)?.let(navigate) },
         shape = MaterialTheme.shapes.large,
-        color = if (unread) cs.secondaryContainer.copy(alpha = 0.35f) else cs.surface,
-        border = BorderStroke(
-            TtBorderWidth.hairline,
-            if (unread) cs.primary.copy(alpha = 0.28f) else cs.outlineVariant,
-        ),
+        color = if (unread) cs.secondaryContainer else cs.surface,
+        border = BorderStroke(TtBorderWidth.hairline, if (unread) cs.primary.copy(alpha = 0.4f) else cs.outlineVariant),
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = a11y },
     ) {
-        Row(
-            Modifier.padding(TtSpacing.s4),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3),
-        ) {
-            Box(
-                Modifier.size(TtSize.avatar).background(iconBg, CircleShape),
-                contentAlignment = Alignment.Center,
+        Row(Modifier.height(IntrinsicSize.Min)) {
+            Box(Modifier.width(TtBorderWidth.indicator).fillMaxHeight().background(if (unread) cs.primary else androidx.compose.ui.graphics.Color.Transparent))
+            Row(
+                Modifier.padding(TtSpacing.s4).weight(1f),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3),
             ) {
-                Icon(categoryIcon(n.category), contentDescription = null, tint = iconFg, modifier = Modifier.size(TtIconSize.md))
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2),
-                ) {
-                    if (unread) {
-                        Box(Modifier.size(TtSize.unreadDot).background(cs.primary, CircleShape))
+                Box(Modifier.size(TtSize.avatar).background(iconBg, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(categoryIcon(n.category), contentDescription = null, tint = iconFg, modifier = Modifier.size(TtIconSize.md))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2),
+                    ) {
+                        Text(
+                            n.title,
+                            style = TtTypeA.rowTitle,
+                            fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
+                            color = if (unread) cs.onSecondaryContainer else TtTheme.colors.mutedText,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (unread) TtStatusTag(stringResource(R.string.notification_new), BadgeTone.SUCCESS)
+                    }
+                    if (n.body.isNotBlank()) {
+                        Text(
+                            n.body,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (unread) cs.onSecondaryContainer else TtTheme.colors.mutedText,
+                        )
                     }
                     Text(
-                        n.title,
-                        style = TtTypeA.rowTitle,
-                        fontWeight = if (unread) FontWeight.Bold else FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        relativeTime(n.createdAt).asString(),
+                        if (unread) relativeTime(n.createdAt).asString()
+                        else stringResource(R.string.notification_read_meta, relativeTime(n.createdAt).asString()),
                         style = MaterialTheme.typography.labelSmall,
-                        color = TtTheme.colors.mutedText,
-                    )
-                }
-                if (n.body.isNotBlank()) {
-                    Text(
-                        n.body,
-                        style = MaterialTheme.typography.bodyMedium,
                         color = TtTheme.colors.mutedText,
                     )
                 }

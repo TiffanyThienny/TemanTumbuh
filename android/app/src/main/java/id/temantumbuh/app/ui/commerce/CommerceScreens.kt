@@ -1,5 +1,9 @@
 package id.temantumbuh.app.ui.commerce
 
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
+import id.temantumbuh.app.domain.model.PlanAccess
+import id.temantumbuh.app.domain.model.AccessInfo
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -18,6 +22,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
@@ -649,6 +656,7 @@ fun SubscriptionScreen(container: AppContainer, onBack: () -> Unit, navigate: (S
     val vm = viewModel { SubscriptionViewModel(ContainerCommercePort(container)) }
     val state by vm.state.collectAsStateWithLifecycle()
     var first by remember { mutableStateOf(true) }
+    var yearly by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // Back from a (simulated) checkout: show the new period.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (first) first = false else vm.load(showLoading = false) }
 
@@ -659,20 +667,31 @@ fun SubscriptionScreen(container: AppContainer, onBack: () -> Unit, navigate: (S
             is UiState.Error -> ErrorView(st.message.asString(), st.offline, { vm.load() })
             is UiState.Success -> {
                 val d = st.data
+                val shown = if (yearly && d.yearly.isNotEmpty()) d.yearly else d.plans
                 LazyColumn(
                     contentPadding = PaddingValues(start = TtSpacing.screen, end = TtSpacing.screen, top = TtSpacing.s2, bottom = TtSpacing.s8),
                     verticalArrangement = Arrangement.spacedBy(TtSpacing.cardGap),
                 ) {
                     if (vm.demoEnabled) item(key = "demo") { TtDemoBanner(text = SANDBOX_PAYMENT_BANNER.asString()) }
-                    item(key = "current") { CurrentSubscriptionCard(d) }
-                    item(key = "plans-label") { TtSectionLabel(stringResource(R.string.plans_monthly)) }
-                    if (d.plans.isEmpty()) {
+                    item(key = "hero") { SubscriptionHero(d) }
+                    if (d.yearly.isNotEmpty()) item(key = "period") { PeriodToggle(yearly) { yearly = it } }
+                    if (shown.isEmpty()) {
                         item(key = "no-plans") {
                             EmptyView(stringResource(R.string.plans_monthly_empty), description = stringResource(R.string.plans_monthly_empty_body))
                         }
                     }
-                    // Monthly only (decision C1, ADR 0010); listed in server order, none promoted.
-                    items(d.plans, key = { it.id }) { p -> PlanCard(p, demo = vm.demoEnabled) { navigate(Routes.checkout("SUBSCRIPTION", p.id)) } }
+                    items(shown, key = { it.id }) { p ->
+                        val monthlyTwin = if (isYearlyPlan(p)) d.plans.firstOrNull { it.access == p.access } else null
+                        PlanCard(p, monthlyTwin, recommended = p.access == PlanAccess.ALL && shown.count { it.access != PlanAccess.ALL } >= 2) {
+                            navigate(Routes.checkout("SUBSCRIPTION", p.id))
+                        }
+                    }
+                    item(key = "renew-note") {
+                        Text(
+                            stringResource(R.string.subscription_manual_note), style = MaterialTheme.typography.bodySmall,
+                            color = TtTheme.colors.mutedText, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     if (d.history.isNotEmpty()) {
                         item(key = "history-label") { TtSectionLabel(stringResource(R.string.subscription_history)) }
                         item(key = "history") {
@@ -695,50 +714,153 @@ fun SubscriptionScreen(container: AppContainer, onBack: () -> Unit, navigate: (S
     }
 }
 
+/** TT-042: one card for "what you have now": the current plan (or none) and what is open (materials, AI). */
 @Composable
-private fun CurrentSubscriptionCard(d: SubscriptionUi) {
-    val cur = d.current
-    if (cur == null) {
-        TtBanner(stringResource(R.string.subscription_none), BadgeTone.INFO)
-        return
-    }
-    val sub = cur.subscription
+private fun SubscriptionHero(d: SubscriptionUi) {
     val cs = MaterialTheme.colorScheme
-    TtCard(color = cs.secondaryContainer) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.subscription_active), style = MaterialTheme.typography.labelLarge, color = cs.onSecondaryContainer, modifier = Modifier.weight(1f))
-            if (cur.isSimulated) TtSimulatedTag() else TtStatusTag(statusLabel(sub.status), statusTone(sub.status))
+    val cur = d.current
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = cs.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(if (cur != null) R.string.subscription_current_title else R.string.subscription_hero_title),
+                    style = MaterialTheme.typography.labelLarge, color = cs.onPrimaryContainer, modifier = Modifier.weight(1f),
+                )
+                if (cur != null) {
+                    if (cur.isSimulated) TtSimulatedTag() else TtStatusTag(statusLabel(cur.subscription.status), statusTone(cur.subscription.status))
+                }
+            }
+            if (cur != null) {
+                Text(cur.subscription.plan.name, style = TtTypeA.pageTitle, color = cs.onPrimaryContainer, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.subscription_valid_until, formatDate(cur.subscription.endsAt)), style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer)
+            } else {
+                Text(stringResource(R.string.subscription_hero_headline), style = TtTypeA.pageTitle, color = cs.onPrimaryContainer, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.subscription_hero_body), style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer)
+            }
+            d.access?.let { a ->
+                Row(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2), modifier = Modifier.padding(top = TtSpacing.s1)) {
+                    AccessChip(stringResource(R.string.access_chip_materials), a.materials, Modifier.weight(1f))
+                    AccessChip(
+                        if (a.aiSource == "TRIAL") stringResource(R.string.access_chip_ai_trial, formatDate(a.aiTrialEndsAt)) else stringResource(R.string.access_chip_ai),
+                        a.ai, Modifier.weight(1f),
+                    )
+                }
+                if (!a.ai && a.aiTrialAvailable) {
+                    Text(stringResource(R.string.access_trial_available), style = MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer)
+                }
+            }
         }
-        Spacer(Modifier.height(TtSpacing.s1))
-        Text(sub.plan.name, style = TtTypeA.panelTitle, color = cs.onSecondaryContainer, modifier = Modifier.semantics { heading() })
-        Text(stringResource(R.string.subscription_valid_until, formatDate(sub.endsAt)), style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
-        Spacer(Modifier.height(TtSpacing.s2))
-        Text(
-            stringResource(if (cur.isSimulated) R.string.subscription_simulated_note else R.string.subscription_manual_note),
-            style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer,
-        )
     }
 }
 
 @Composable
-private fun PlanCard(p: Plan, demo: Boolean, onChoose: () -> Unit) {
-    TtCard {
-        Text(p.name, style = TtTypeA.panelTitle, modifier = Modifier.semantics { heading() })
-        Text(planPriceLabel(p).asString(), style = TtTypeA.tileTitle, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(TtSpacing.s1))
-        Text(
-            p.description.ifBlank { stringResource(R.string.plan_default_description, p.durationDays) },
-            style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
-        )
-        if (p.benefits.isNotEmpty()) Spacer(Modifier.height(TtSpacing.s2))
-        p.benefits.forEach { b ->
-            Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(vertical = TtSpacing.s1 / 2)) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = TtTheme.colors.success, modifier = Modifier.size(TtIconSize.md))
-                Spacer(Modifier.width(TtSpacing.s2))
-                Text(b, style = MaterialTheme.typography.bodyMedium)
+private fun AccessChip(label: String, open: Boolean, modifier: Modifier) {
+    val state = stringResource(if (open) R.string.access_open else R.string.access_closed)
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = if (open) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+        modifier = modifier.semantics(mergeDescendants = true) { stateDescription = state },
+    ) {
+        Row(Modifier.padding(horizontal = TtSpacing.s3, vertical = TtSpacing.s2), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (open) Icons.Filled.CheckCircle else Icons.Filled.Lock, contentDescription = null,
+                tint = if (open) TtTheme.colors.success else TtTheme.colors.mutedText, modifier = Modifier.size(TtIconSize.md),
+            )
+            Spacer(Modifier.width(TtSpacing.s2))
+            Column {
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 2)
+                Text(state, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
             }
         }
-        Spacer(Modifier.height(TtSpacing.s3))
-        TtPrimaryButton(stringResource(R.string.plan_choose), onClick = onChoose, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** Monthly / yearly switch (two big segments, the yearly one says how much is saved). */
+@Composable
+private fun PeriodToggle(yearly: Boolean, onChange: (Boolean) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = cs.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(TtSpacing.s1).selectableGroup()) {
+            listOf(false to R.string.plans_period_monthly, true to R.string.plans_period_yearly).forEach { (isYear, label) ->
+                val selected = yearly == isYear
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = if (selected) cs.primary else Color.Transparent,
+                    contentColor = if (selected) cs.onPrimary else cs.onSurface,
+                    modifier = Modifier.weight(1f).heightIn(min = TtSize.minTouch)
+                        .selectable(selected = selected, role = Role.Tab, onClick = { onChange(isYear) }),
+                ) {
+                    Column(Modifier.padding(vertical = TtSpacing.s2), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(stringResource(label), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        if (isYear) Text(stringResource(R.string.plans_yearly_save), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanCard(p: Plan, monthlyTwin: Plan?, recommended: Boolean, onChoose: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val (band, onBand, tag) = when (p.access) {
+        PlanAccess.AI -> Triple(TtTheme.colors.accentContainer, TtTheme.colors.onAccentContainer, R.string.plan_access_ai)
+        PlanAccess.ALL -> Triple(cs.primaryContainer, cs.onPrimaryContainer, R.string.plan_access_all)
+        else -> Triple(TtTheme.colors.infoContainer, TtTheme.colors.onInfoContainer, R.string.plan_access_materials)
+    }
+    val yearly = isYearlyPlan(p)
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = cs.surface,
+        border = BorderStroke(if (recommended) TtBorderWidth.strong else TtBorderWidth.hairline, if (recommended) cs.primary else cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column {
+            Box(Modifier.fillMaxWidth().background(band).padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s3)) {
+                Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(tag), style = MaterialTheme.typography.labelLarge, color = onBand, modifier = Modifier.weight(1f))
+                        if (recommended) TtStatusTag(stringResource(R.string.plan_recommended), BadgeTone.SUCCESS)
+                    }
+                    Text(p.name, style = TtTypeA.panelTitle, color = onBand, modifier = Modifier.semantics { heading() })
+                }
+            }
+            Column(Modifier.padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(formatRupiah(p.price), style = TtTypeA.pageTitle, color = cs.primary)
+                    Spacer(Modifier.width(TtSpacing.s1))
+                    Text(
+                        when {
+                            yearly -> stringResource(R.string.plan_per_year)
+                            isMonthlyPlan(p) -> stringResource(R.string.plan_per_month)
+                            else -> stringResource(R.string.plan_per_days, p.durationDays)
+                        },
+                        style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText, modifier = Modifier.padding(bottom = TtSpacing.s1),
+                    )
+                }
+                if (yearly) {
+                    val saved = monthlyTwin?.let { it.price * 12 - p.price }?.takeIf { it > 0 }
+                    Text(
+                        if (saved != null) stringResource(R.string.plan_year_equiv_saved, formatRupiah(monthlyEquivalent(p)), formatRupiah(saved))
+                        else stringResource(R.string.plan_year_equiv, formatRupiah(monthlyEquivalent(p))),
+                        style = MaterialTheme.typography.labelLarge, color = TtTheme.colors.success,
+                    )
+                }
+                Text(
+                    p.description.ifBlank { stringResource(R.string.plan_default_description, p.durationDays) },
+                    style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
+                )
+                p.benefits.forEach { b ->
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = TtTheme.colors.success, modifier = Modifier.size(TtIconSize.md))
+                        Spacer(Modifier.width(TtSpacing.s2))
+                        Text(b, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Spacer(Modifier.height(TtSpacing.s1))
+                if (recommended) TtPrimaryButton(stringResource(R.string.plan_choose_named, p.name), onClick = onChoose, modifier = Modifier.fillMaxWidth())
+                else TtSecondaryButton(stringResource(R.string.plan_choose_named, p.name), onClick = onChoose, modifier = Modifier.fillMaxWidth())
+            }
+        }
     }
 }

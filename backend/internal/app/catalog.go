@@ -447,19 +447,24 @@ type PlanDTO struct {
 	DurationDays int       `json:"duration_days"`
 	Benefits     []string  `json:"benefits"`
 	IsActive     bool      `json:"is_active"`
+	// Access is what the plan opens (ADR 0024): MATERIALS, AI or ALL.
+	Access string `json:"access"`
 }
 
-const planCols = `id, name, description, price, duration_days, benefits, is_active`
+const planCols = `id, name, description, price, duration_days, benefits, is_active, access`
+
+// planOrder lists plans by price, then materials, AI, all (equal prices stay in a fixed order).
+const planOrder = `price, CASE access WHEN 'MATERIALS' THEN 0 WHEN 'AI' THEN 1 ELSE 2 END, created_at`
 
 func scanPlan(r pgx.CollectableRow) (PlanDTO, error) {
 	var p PlanDTO
-	return p, r.Scan(&p.ID, &p.Name, &p.Description, &p.Price, &p.DurationDays, &p.Benefits, &p.IsActive)
+	return p, r.Scan(&p.ID, &p.Name, &p.Description, &p.Price, &p.DurationDays, &p.Benefits, &p.IsActive, &p.Access)
 }
 
 func (s *Server) publicPlans(c *gin.Context) {
 	ctx := c.Request.Context()
 	out, err := platform.Remember(ctx, s.Cache, platform.KeyPlans(), platform.TTLPlans, func() ([]PlanDTO, error) {
-		rows, err := s.DB.Pool.Query(ctx, `SELECT `+planCols+` FROM subscription_plans WHERE is_active ORDER BY price`)
+		rows, err := s.DB.Pool.Query(ctx, `SELECT `+planCols+` FROM subscription_plans WHERE is_active ORDER BY `+planOrder)
 		if err != nil {
 			return nil, err
 		}
@@ -477,7 +482,7 @@ func (s *Server) publicPlans(c *gin.Context) {
 }
 
 func (s *Server) adminPlans(c *gin.Context) {
-	rows, err := s.DB.Pool.Query(c.Request.Context(), `SELECT `+planCols+` FROM subscription_plans ORDER BY is_active DESC, price`)
+	rows, err := s.DB.Pool.Query(c.Request.Context(), `SELECT `+planCols+` FROM subscription_plans ORDER BY is_active DESC, `+planOrder)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -497,6 +502,7 @@ type planReq struct {
 	DurationDays *int     `json:"duration_days" binding:"omitempty,gte=1,lte=730"`
 	Benefits     []string `json:"benefits" binding:"max=20,dive,min=2,max=200"`
 	IsActive     *bool    `json:"is_active"`
+	Access       *string  `json:"access" binding:"omitempty,oneof=MATERIALS AI ALL"`
 }
 
 func (s *Server) adminCreatePlan(c *gin.Context) {
@@ -517,18 +523,22 @@ func (s *Server) adminCreatePlan(c *gin.Context) {
 		desc = *req.Description
 	}
 	active := req.IsActive == nil || *req.IsActive
+	access := "MATERIALS"
+	if req.Access != nil {
+		access = *req.Access
+	}
 	ctx := c.Request.Context()
 	var out PlanDTO
 	err := s.DB.Tx(ctx, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `INSERT INTO subscription_plans (name, description, price, duration_days, benefits, is_active) VALUES ($1,$2,$3,$4,$5,$6) RETURNING `+planCols,
-			*req.Name, desc, *req.Price, *req.DurationDays, req.Benefits, active)
+		rows, err := tx.Query(ctx, `INSERT INTO subscription_plans (name, description, price, duration_days, benefits, is_active, access) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING `+planCols,
+			*req.Name, desc, *req.Price, *req.DurationDays, req.Benefits, active, access)
 		if err != nil {
 			return err
 		}
 		if out, err = pgx.CollectExactlyOneRow(rows, scanPlan); err != nil {
 			return err
 		}
-		return audit(ctx, tx, me(c).ID, "PLAN_CREATED", "SUBSCRIPTION_PLAN", out.ID.String(), map[string]any{"price": out.Price})
+		return audit(ctx, tx, me(c).ID, "PLAN_CREATED", "SUBSCRIPTION_PLAN", out.ID.String(), map[string]any{"price": out.Price, "access": out.Access})
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -553,8 +563,8 @@ func (s *Server) adminUpdatePlan(c *gin.Context) {
 	var out PlanDTO
 	err = s.DB.Tx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `UPDATE subscription_plans SET name=COALESCE($2,name), description=COALESCE($3,description), price=COALESCE($4,price),
-			duration_days=COALESCE($5,duration_days), benefits=COALESCE($6,benefits), is_active=COALESCE($7,is_active), updated_at=now()
-			WHERE id=$1 RETURNING `+planCols, id, req.Name, req.Description, req.Price, req.DurationDays, req.Benefits, req.IsActive)
+			duration_days=COALESCE($5,duration_days), benefits=COALESCE($6,benefits), is_active=COALESCE($7,is_active), access=COALESCE($8,access), updated_at=now()
+			WHERE id=$1 RETURNING `+planCols, id, req.Name, req.Description, req.Price, req.DurationDays, req.Benefits, req.IsActive, req.Access)
 		if err != nil {
 			return err
 		}
@@ -565,7 +575,7 @@ func (s *Server) adminUpdatePlan(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		return audit(ctx, tx, me(c).ID, "PLAN_UPDATED", "SUBSCRIPTION_PLAN", id.String(), map[string]any{"price": out.Price, "is_active": out.IsActive})
+		return audit(ctx, tx, me(c).ID, "PLAN_UPDATED", "SUBSCRIPTION_PLAN", id.String(), map[string]any{"price": out.Price, "is_active": out.IsActive, "access": out.Access})
 	})
 	if err != nil {
 		httpx.Fail(c, err)

@@ -78,8 +78,9 @@ Product decisions D1–D12, O1–O15, R1–R6 and Q1–Q6 (2026-11-16) are recor
   - On Parent account deletion: the Parent's profiles are deleted, the account is anonymised and can no longer log in, and required transaction records are kept. Identifiable learning-session data is deleted or irreversibly anonymised.
 
   Target state; not implemented yet (TT-007). Until then, learning activity belongs to the Parent account.
-- Learning is directed and guided by the parent. Screens address the parent and help them teach; the child does not operate the app.
-- The only AI feature is **Object Detection** (ADR 0008). Gesture recognition is deprecated and phased out gradually: existing gesture code stays labelled as simulation until it is removed, and no new gesture work is started. No other AI feature is added.
+- Child profile first (human request 2026-12-08, TT-042): the Parent app opens the learning menus (Belajar, learning categories, tracing, Tebak Benda, Benda Kesayanganku, Gerak & Joget) only after the Parent has at least one child learning profile; otherwise it shows "Isi profil anak" (`ui/access/ChildGate.kt`). This is an app-flow rule only; the backend does not enforce it.
+- Learning is directed and guided by the parent. Screens address the parent and help them teach; the child does not operate the app. Exception (ADR 0023): the parent may let the child draw on a tracing practice screen while staying nearby. The child only draws there; tracing is scored by geometry, not by an AI model.
+- The AI features are **Object Detection** (ADR 0008, ADR 0020, ADR 0021) and, since 2026-12-08, on-device **body pose estimation** for the "Gerak & Joget" dance game (ADR 0022: MediaPipe Pose Landmarker Lite, frames in memory only, nothing stored or sent). The old finger-count gesture recognition is deprecated and phased out gradually: existing gesture code stays labelled as simulation until it is removed, and no new finger-gesture work is started. No other AI feature is added.
 - Live Android object detection uses the approved pretrained EfficientDet-Lite0 model and MediaPipe Tasks Vision ([ADR 0020](docs/adr/0020-on-device-object-detection.md)). It processes frames locally within the active camera session. The manual object and gesture demos stay behind `simulation` interfaces and return `mode: "SIMULATED"`. The simulation UI keeps its localized demo badge and disclaimer and binds only CameraX Preview.
 - The planned local parent gate (ADR 0009) would run before opening the Object Detection camera. The gate has two alternative methods:
   - Android `BiometricPrompt` is the primary method when the device supports it and a biometric is enrolled.
@@ -93,7 +94,8 @@ Product decisions D1–D12, O1–O15, R1–R6 and Q1–Q6 (2026-11-16) are recor
   - After a lockout ends, it takes 5 more wrong PINs to lock again.
   - The counter and the stage reset only after a successful gate or a successful account re-login, never when a lockout expires.
   - Recovery is a new account login with the password, followed by setting a new PIN. The gate is separate from account authentication: it does not replace login and login does not replace it. The app never stores biometric data and only uses the system `BiometricPrompt` result. Target state; not implemented yet (TT-012).
-- Two purchase options: a one-time material purchase (permanent entitlement) and a **monthly** subscription with manual renewal by repurchase. The annual plan is disabled, not deleted, and its history is kept (ADR 0010). Target state; the annual plan still exists in code and data (TT-006).
+- Two purchase options: a one-time material purchase (permanent entitlement) and a subscription with manual renewal by repurchase. Since 2026-12-08 each plan is offered **monthly (30 days) and yearly (365 days)** at the human's request (ADR 0024 amendment, TT-042), which supersedes the "monthly only" part of ADR 0010.
+- Plans by access (ADR 0024, TT-040, TT-042): "Pustaka Ceria" (`MATERIALS`: subscription materials, Rp59.000 / Rp590.000), "Main Ajaib" (`AI`: Tebak Benda camera, Benda Kesayanganku, Gerak & Joget, Menggambar Ajaib; materials still bought separately; Rp69.000 / Rp690.000) and "Tumbuh Lengkap" (`ALL`, Rp99.000 / Rp990.000), each monthly / yearly. One free 3-day AI trial per Parent account (`POST /me/ai-trial`). Access comes only from `GET /me/access` (PostgreSQL, never cached); the app enforces the AI gate with that answer. The learning content cards and the object simulation stay free.
 - Marketplace access model (ADR 0014, extends ADR 0010). Target state; not implemented yet (TT-018 Phase 2):
   - Offer types: Free Trial (Admin-approved, price 0, no order), Paid Individual (one material = one chapter), Paid + Subscription Eligible, Subscription Only (price 0, not trial), and bundles (collection, category, whole library). Price 0 alone never means trial.
   - Chapter and bundle purchases are permanent and independent of the subscription. Bundles grant the snapshot of materials taken when the order is created. Prices, owned-chapter deductions, revenue allocation and commissions are computed only by the backend (formulas in ADR 0014).
@@ -113,7 +115,7 @@ Product decisions D1–D12, O1–O15, R1–R6 and Q1–Q6 (2026-11-16) are recor
 - Validate input and use the standard error envelope.
 - Document setup commands, assumptions and unresolved limitations.
 - Design: accessible (WCAG AA on the cream background); parent-guided learning screens may be playful, Teacher/Admin dashboards stay professional.
-- On-device AI remains scoped to object detection as specified in ADR 0020. Expanding the model, training, dataset, or inference scope requires the human's explicit approval and an ADR.
+- On-device AI remains scoped to object detection (ADR 0020, ADR 0021) and the pose dance game (ADR 0022). Expanding the model, training, dataset, or inference scope requires the human's explicit approval and an ADR.
 
 ## Workflow and ownership
 

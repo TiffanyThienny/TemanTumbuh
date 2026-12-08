@@ -37,7 +37,7 @@ object PasswordPolicy {
     fun emailName(email: String?): String? {
         val e = email?.trim().orEmpty()
         if (!e.contains('@')) return null
-        return e.substringBefore('@').lowercase().takeIf { it.length >= MIN_EMAIL_NAME }
+        return e.substringBeforeLast('@').lowercase().takeIf { it.length >= MIN_EMAIL_NAME }
     }
 
     fun check(password: String, email: String?): PasswordChecks {

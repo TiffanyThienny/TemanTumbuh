@@ -11,6 +11,7 @@ import id.temantumbuh.app.data.demo.OrderStatusGroup
 import id.temantumbuh.app.domain.model.CreateOrderRequest
 import id.temantumbuh.app.domain.model.Material
 import id.temantumbuh.app.domain.model.Order
+import id.temantumbuh.app.domain.model.AccessInfo
 import id.temantumbuh.app.domain.model.Plan
 import id.temantumbuh.app.domain.model.Subscription
 import id.temantumbuh.app.domain.payment.PaymentStatusMapper
@@ -389,8 +390,12 @@ data class SubscriptionUi(
     val current: MergedSubscription?,
     val plans: List<Plan>,
     val history: List<Subscription>,
-    /** Plans the server lists that are hidden because they are not monthly (C1); shown as a count only. */
+    /** Plans the server lists that are hidden because they are neither monthly nor yearly; a count only. */
     val hiddenPlans: Int = 0,
+    /** TT-040: what is open now (materials, AI, trial); null when it could not be read. */
+    val access: AccessInfo? = null,
+    /** TT-042: yearly plans, shown on the "Tahunan" tab. */
+    val yearly: List<Plan> = emptyList(),
 )
 
 class SubscriptionViewModel(private val port: CommercePort) : ViewModel() {
@@ -408,9 +413,14 @@ class SubscriptionViewModel(private val port: CommercePort) : ViewModel() {
                     val cur = async { port.currentSubscription() }
                     val plans = async { port.plans() }
                     val hist = async { port.subscriptionHistory() }
+                    val access = async { port.access() }
                     val all = plans.await().getOrThrow()
                     val monthly = monthlyPlans(all)
-                    SubscriptionUi(cur.await().getOrThrow(), monthly, hist.await().getOrDefault(emptyList()), hiddenPlans = all.size - monthly.size)
+                    val yearly = yearlyPlans(all)
+                    SubscriptionUi(
+                        cur.await().getOrThrow(), monthly, hist.await().getOrDefault(emptyList()), hiddenPlans = all.size - monthly.size - yearly.size,
+                        access = access.await().getOrNull(), yearly = yearly,
+                    )
                 }
             }
             _state.value = result.fold({ UiState.Success(it) }, { it.toErrorState() })

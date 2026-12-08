@@ -139,18 +139,47 @@ func Reference(ctx context.Context, db *platform.DB) error {
 				return err
 			}
 		}
-		var plans int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM subscription_plans`).Scan(&plans); err != nil {
+		// TT-040 (ADR 0024): one active monthly plan per access level. The earlier default plan "Bulanan"
+		// (materials only) becomes "Pustaka Ceria"; other plans an Admin made are left as they are.
+		if _, err := tx.Exec(ctx, `UPDATE subscription_plans SET name='Pustaka Ceria', description=$1, benefits=$2, updated_at=now()
+			WHERE name='Bulanan' AND access='MATERIALS' AND price=49000 AND duration_days=30`, referencePlans[0].description, referencePlans[0].benefits); err != nil {
 			return err
 		}
-		if plans == 0 {
-			if _, err := tx.Exec(ctx, `INSERT INTO subscription_plans (name, description, price, duration_days, benefits) VALUES
-				('Bulanan', 'Akses materi berlabel langganan selama 30 hari.', 49000, 30, ARRAY['Akses semua materi langganan','Materi baru setiap minggu'])`); err != nil {
+		// TT-042: a monthly (30 days) and a yearly (365 days) plan per access level. A plan is added only when
+		// no active plan with the same access and duration exists, so plans an Admin edited are never changed.
+		for _, p := range referencePlans {
+			if _, err := tx.Exec(ctx, `INSERT INTO subscription_plans (name, description, price, duration_days, benefits, access)
+				SELECT $1, $2, $3, $6, $4, $5 WHERE NOT EXISTS (SELECT 1 FROM subscription_plans WHERE access=$5 AND duration_days=$6 AND is_active)`,
+				p.name, p.description, p.price, p.benefits, p.access, p.days); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+type referencePlan struct {
+	name, description, access string
+	price                     int64
+	days                      int
+	benefits                  []string
+}
+
+// referencePlans: monthly and yearly plans per access level (ADR 0024, amended by TT-042 on 2026-12-08:
+// the human asked for monthly + yearly offers with prices that fit the benefits). Yearly = 10 x monthly.
+var referencePlans = []referencePlan{
+	{"Pustaka Ceria", "Semua materi berlabel langganan bisa dibuka selama 30 hari.", "MATERIALS", 59000, 30,
+		[]string{"Buka semua materi berlabel langganan", "Lembar kerja, cerita bergambar, video dan lagu", "Materi baru dari guru ikut terbuka"}},
+	{"Main Ajaib", "Semua fitur interaktif selama 30 hari: Tebak Benda, Benda Kesayanganku, Gerak & Joget dan Menggambar Ajaib. Materi tetap dibeli terpisah.", "AI", 69000, 30,
+		[]string{"Tebak Benda dengan kamera", "Benda Kesayanganku", "Gerak & Joget", "Menggambar Ajaib"}},
+	{"Tumbuh Lengkap", "Semua materi langganan dan semua fitur interaktif selama 30 hari.", "ALL", 99000, 30,
+		[]string{"Semua isi Pustaka Ceria", "Semua isi Main Ajaib", "Hemat Rp29.000 dibanding dua paket terpisah"}},
+	{"Pustaka Ceria Tahunan", "Semua materi berlabel langganan bisa dibuka selama 1 tahun.", "MATERIALS", 590000, 365,
+		[]string{"Semua isi Pustaka Ceria selama 12 bulan", "Bayar 10 bulan, gratis 2 bulan"}},
+	{"Main Ajaib Tahunan", "Semua fitur interaktif selama 1 tahun. Materi tetap dibeli terpisah.", "AI", 690000, 365,
+		[]string{"Semua isi Main Ajaib selama 12 bulan", "Bayar 10 bulan, gratis 2 bulan"}},
+	{"Tumbuh Lengkap Tahunan", "Semua materi langganan dan semua fitur interaktif selama 1 tahun.", "ALL", 990000, 365,
+		[]string{"Semua isi Tumbuh Lengkap selama 12 bulan", "Bayar 10 bulan, gratis 2 bulan", "Paling hemat"}},
 }
 
 // NormalizeEmail is the single email normalisation for seeds (same rule as registration).

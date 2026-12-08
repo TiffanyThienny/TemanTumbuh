@@ -121,6 +121,14 @@ class DemoCommerce internal constructor(
         return if (merged == null && remote.isFailure) Result.failure(remote.exceptionOrNull()!!) else Result.success(merged)
     }
 
+    /** Plan ids of the running simulated subscriptions (TT-040: the plan decides what they open). */
+    suspend fun activeSimulatedPlanIds(): Set<String> {
+        val now = clock.nowMillis()
+        return demo.activeStore()?.orders().orEmpty().filter {
+            it.type == SimOrderType.SUBSCRIPTION && (it.validFromMillis ?: Long.MIN_VALUE) <= now && (it.validUntilMillis ?: Long.MIN_VALUE) > now
+        }.map { it.itemId }.toSet()
+    }
+
     /** Access for a material loaded from `GET /materials/{id}` (server `access` wins). */
     suspend fun accessFor(material: Material): MaterialAccessView {
         val store = demo.activeStore()
@@ -178,17 +186,18 @@ class DemoCommerce internal constructor(
     }
 
     /**
-     * Local simulated monthly subscription (ADR 0010: monthly only, manual renewal by repurchase). A
+     * Local simulated monthly or yearly subscription (ADR 0024 amended by TT-042; manual renewal by repurchase). A
      * repurchase while a simulated period runs starts the new period when the current one ends.
      */
     suspend fun simulateSubscription(plan: Plan): Result<MergedOrder> = localCall {
         val store = demo.requireStore()
-        if (plan.durationDays !in MONTHLY_DAYS) throw demoError("PLAN_NOT_AVAILABLE", UiText.res(R.string.demo_error_monthly_only))
+        if (plan.durationDays !in MONTHLY_DAYS && plan.durationDays !in YEARLY_DAYS) throw demoError("PLAN_NOT_AVAILABLE", UiText.res(R.string.demo_error_monthly_only))
         if (plan.price <= 0) throw demoError("PLAN_NOT_AVAILABLE", UiText.res(R.string.demo_error_plan_not_buyable))
         orderLock.withLock {
             val now = clock.nowMillis()
             val orders = store.orders()
-            val start = maxOf(now, DemoMerge.activeSimulatedSubscription(orders, now)?.validUntilMillis ?: now)
+            // TT-040: a renewal of the same plan stacks; another plan (other access) starts now.
+            val start = maxOf(now, DemoMerge.activeSimulatedSubscription(orders.filter { it.itemId == plan.id }, now)?.validUntilMillis ?: now)
             val order = SimOrder(
                 code = SimOrderCodes.next(clock.today(), orders.map { it.code }),
                 type = SimOrderType.SUBSCRIPTION,
@@ -206,6 +215,8 @@ class DemoCommerce internal constructor(
 
     companion object {
         val MONTHLY_DAYS = 28..31
+        /** TT-042: yearly plans are offered too (ADR 0024 amended). */
+        val YEARLY_DAYS = 360..370
         const val DAY_MILLIS = 24L * 60 * 60 * 1000
     }
 }

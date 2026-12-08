@@ -6,6 +6,7 @@ import id.temantumbuh.app.data.demo.MaterialAccessView
 import id.temantumbuh.app.data.demo.MergedLibraryItem
 import id.temantumbuh.app.data.demo.MergedOrder
 import id.temantumbuh.app.data.demo.MergedSubscription
+import id.temantumbuh.app.domain.model.AccessInfo
 import id.temantumbuh.app.domain.model.Material
 import id.temantumbuh.app.domain.model.Plan
 import id.temantumbuh.app.domain.model.Subscription
@@ -30,6 +31,8 @@ interface CommercePort {
     suspend fun subscriptionHistory(): Result<List<Subscription>>
     suspend fun simulatePurchase(material: Material): Result<MergedOrder>
     suspend fun simulateSubscription(plan: Plan): Result<MergedOrder>
+    /** What the plans and the AI trial open (TT-040); fakes may leave it unset. */
+    suspend fun access(): Result<AccessInfo> = Result.failure(UnsupportedOperationException("access"))
 }
 
 class ContainerCommercePort(private val c: AppContainer) : CommercePort {
@@ -44,4 +47,5 @@ class ContainerCommercePort(private val c: AppContainer) : CommercePort {
     override suspend fun subscriptionHistory() = c.commerceRepository.subscriptions()
     override suspend fun simulatePurchase(material: Material) = c.demo.commerce.simulatePurchase(material)
     override suspend fun simulateSubscription(plan: Plan) = c.demo.commerce.simulateSubscription(plan)
+    override suspend fun access() = c.planAccess.refresh()
 }

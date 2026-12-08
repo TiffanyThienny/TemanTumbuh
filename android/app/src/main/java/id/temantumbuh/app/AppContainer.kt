@@ -85,6 +85,8 @@ class AppContainer(context: Context) {
         .build()
 
     val materialDownloader = MaterialDownloader(context.applicationContext, authedClient, apiRoot)
+    /** TT-042: covers and free previews, fetched without credentials. */
+    val publicMedia = id.temantumbuh.app.data.repository.PublicMedia(context.applicationContext, baseClient, apiRoot)
 
     private val retrofit: Retrofit = Retrofit.Builder()
         .baseUrl(apiRoot)
@@ -139,6 +141,9 @@ class AppContainer(context: Context) {
         childRemote = childProfileRepository,
         childSelection = PreferencesChildSelection(preferences),
     )
+
+    /** What the plans and the AI trial open (TT-040, ADR 0024). */
+    val planAccess by lazy { id.temantumbuh.app.ui.access.PlanAccessRepository(this) }
 
     val gestureRecognizer: GestureRecognizer = SimulatedGestureRecognizer(simulationApi)
     /**

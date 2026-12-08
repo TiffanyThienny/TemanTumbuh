@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { adminApi } from "@/lib/api/admin";
 import { useApi } from "@/lib/hooks/use-api";
-import type { Plan, Subscription } from "@/lib/api/types";
+import type { Plan, PlanAccess, Subscription } from "@/lib/api/types";
 import { formatDate, formatIDR } from "@/lib/format";
 import { statusOptions } from "@/lib/status";
 import { AsyncView, Banner, EmptyState } from "@/components/ui/states";
@@ -26,9 +26,18 @@ interface Draft {
   duration_days: string;
   benefits: string;
   is_active: boolean;
+  access: PlanAccess;
 }
 
-const EMPTY: Draft = { name: "", description: "", price: "", duration_days: "30", benefits: "", is_active: true };
+const EMPTY: Draft = { name: "", description: "", price: "", duration_days: "30", benefits: "", is_active: true, access: "MATERIALS" };
+
+/** ADR 0024: what each plan opens. */
+const PLAN_ACCESS_LABEL: Record<PlanAccess, string> = {
+  MATERIALS: "Materi langganan",
+  AI: "Fitur AI (Main Ajaib)",
+  ALL: "Materi + fitur AI",
+};
+const ACCESS_OPTIONS = (Object.keys(PLAN_ACCESS_LABEL) as PlanAccess[]).map((v) => ({ value: v, label: PLAN_ACCESS_LABEL[v] }));
 
 const SUB_STATUS_OPTIONS = statusOptions("subscription");
 
@@ -49,7 +58,7 @@ function PlansSection() {
     setDraft(
       p === "new"
         ? EMPTY
-        : { name: p.name, description: p.description ?? "", price: String(p.price), duration_days: String(p.duration_days), benefits: (p.benefits ?? []).join("\n"), is_active: p.is_active },
+        : { name: p.name, description: p.description ?? "", price: String(p.price), duration_days: String(p.duration_days), benefits: (p.benefits ?? []).join("\n"), is_active: p.is_active, access: p.access ?? "MATERIALS" },
     );
   };
 
@@ -78,6 +87,7 @@ function PlansSection() {
         .map((s) => s.trim())
         .filter(Boolean),
       is_active: draft.is_active,
+      access: draft.access,
     };
     if (editing === "new") {
       await adminApi.createPlan(body);
@@ -123,6 +133,7 @@ function PlansSection() {
                   </div>
                 ),
               },
+              { key: "x", header: "Membuka", cell: (p) => PLAN_ACCESS_LABEL[p.access ?? "MATERIALS"] },
               { key: "p", header: "Harga", align: "right", cell: (p) => formatIDR(p.price) },
               { key: "d", header: "Durasi", align: "right", cell: (p) => `${p.duration_days} hari` },
               { key: "s", header: "Status", cell: (p) => <ActiveBadge active={p.is_active} /> },
@@ -153,6 +164,15 @@ function PlansSection() {
           <TextField label="Harga (Rp)" required type="number" inputMode="numeric" min={0} value={draft.price} error={errors.price} onChange={(e) => set("price", e.target.value)} />
           <TextField label="Durasi (hari)" required type="number" inputMode="numeric" min={1} value={draft.duration_days} error={errors.duration_days} onChange={(e) => set("duration_days", e.target.value)} />
         </div>
+        <SelectField
+          label="Membuka"
+          hint="Materi: materi berlabel langganan. Fitur AI: Tebak Benda, Benda Kesayanganku, Gerak & Joget, Menggambar Ajaib."
+          required
+          options={ACCESS_OPTIONS}
+          value={draft.access}
+          error={errors.access}
+          onChange={(e) => set("access", e.target.value as PlanAccess)}
+        />
         <TextArea label="Manfaat" hint="Satu manfaat per baris." value={draft.benefits} error={errors.benefits} onChange={(e) => set("benefits", e.target.value)} />
         <Checkbox label="Aktif (dapat dibeli)" checked={draft.is_active} onChange={(v) => set("is_active", v)} />
         {priceChanged ? (

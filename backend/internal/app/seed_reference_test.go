@@ -24,22 +24,26 @@ func (e *env) contentsByKey(category string) ([]map[string]any, map[string]map[s
 func TestReferenceSeedValues(t *testing.T) {
 	e := newEnv(t)
 
-	// (a) Only the monthly plan is seeded.
-	var monthly bool
+	// (a) A monthly and a yearly plan per access level (ADR 0024, amended by TT-042); the legacy "Tahunan" stays out.
+	want := map[string][3]any{
+		"Pustaka Ceria": {59000.0, "MATERIALS", 30.0}, "Main Ajaib": {69000.0, "AI", 30.0}, "Tumbuh Lengkap": {99000.0, "ALL", 30.0},
+		"Pustaka Ceria Tahunan": {590000.0, "MATERIALS", 365.0}, "Main Ajaib Tahunan": {690000.0, "AI", 365.0}, "Tumbuh Lengkap Tahunan": {990000.0, "ALL", 365.0},
+	}
+	found := map[string]bool{}
 	for _, x := range e.must(e.do("GET", "/subscription-plans", "", nil), 200).list() {
 		p := x.(map[string]any)
-		if p["name"] == "Tahunan" || p["duration_days"].(float64) == 365 {
-			t.Fatalf("annual plan seeded: %v", p)
+		if p["name"] == "Tahunan" {
+			t.Fatalf("legacy annual plan seeded: %v", p)
 		}
-		if p["name"] == "Bulanan" && p["price"].(float64) == 49000 && p["duration_days"].(float64) == 30 {
-			monthly = true
+		if w, ok := want[p["name"].(string)]; ok && p["price"] == w[0] && p["access"] == w[1] && p["duration_days"] == w[2] {
+			found[p["name"].(string)] = true
 		}
 	}
-	if !monthly {
-		t.Fatal("Bulanan plan (49000, 30 days) missing")
+	if len(found) != 6 {
+		t.Fatalf("reference plans found: %v", found)
 	}
-	if n := e.count(`SELECT count(*) FROM subscription_plans WHERE name='Tahunan' OR duration_days=365`); n != 0 {
-		t.Fatalf("annual plan rows: %d", n)
+	if n := e.count(`SELECT count(*) FROM subscription_plans WHERE is_active`); n != 6 {
+		t.Fatalf("active plans: %d", n)
 	}
 
 	// (b) Numbers come back ordered 0..10.

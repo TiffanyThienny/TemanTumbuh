@@ -98,15 +98,54 @@ internal object CocoLabels {
     )
     private val byEnglish = labels.associateBy(CocoLabel::english)
 
+    /** All 80 labels the live camera can name, in model order. */
+    val all: List<CocoLabel> get() = labels
+
     fun find(categoryName: String): CocoLabel? = byEnglish[categoryName]
 
     fun inModelOrder(counts: Map<CocoLabel, Int>): List<Pair<CocoLabel, Int>> =
         labels.mapNotNull { label -> counts[label]?.let { label to it } }
 }
 
+/**
+ * Smooths raw detections over the last frames (TT-038): a label counts only when it was seen in at least
+ * [minHits] of the last [windowFrames] frames (frames older than [maxAgeMs] are dropped), and its count is the
+ * most frequent count among those frames (the smaller one on a tie). One-frame false positives disappear and
+ * counts stop flickering between 1 and 2, so the stable result (and the voice) comes sooner.
+ */
+internal class DetectionSmoother(
+    private val windowFrames: Int = 5,
+    private val minHits: Int = 3,
+    private val maxAgeMs: Long = 1_000,
+) {
+    private val frames = ArrayDeque<Pair<Long, Map<CocoLabel, Int>>>()
+
+    fun add(counts: Map<CocoLabel, Int>, timeMs: Long): Map<CocoLabel, Int> {
+        if (frames.isNotEmpty() && timeMs < frames.last().first) frames.clear()
+        frames.addLast(timeMs to counts)
+        while (frames.size > windowFrames || (frames.isNotEmpty() && timeMs - frames.first().first > maxAgeMs)) frames.removeFirst()
+        // While the window is still filling (camera just started), require every frame so far.
+        val hits = minOf(minHits, frames.size)
+        val labels = frames.flatMap { it.second.keys }.toSet()
+        return labels.mapNotNull { label ->
+            val seen = frames.mapNotNull { it.second[label] }
+            if (seen.size < hits) return@mapNotNull null
+            val count = seen.groupingBy { it }.eachCount().entries
+                .sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key }).first().key
+            label to count
+        }.toMap()
+    }
+}
+
+/**
+ * Speaks a result only after the (smoothed) counts stayed the same for [stableForMs] (250 ms, TT-038). An
+ * empty scene is announced only after [emptyStableForMs], so taking an object away does not start a long
+ * sentence that delays the next one.
+ */
 internal class StableObjectAnnouncement(
-    private val stableForMs: Long = 1_000,
+    private val stableForMs: Long = 250,
     private val maxFrameGapMs: Long = 1_500,
+    private val emptyStableForMs: Long = 2_500,
 ) {
     private var candidate: Map<CocoLabel, Int> = emptyMap()
     private var candidateSinceMs = 0L
@@ -124,7 +163,8 @@ internal class StableObjectAnnouncement(
             candidateSinceMs = timeMs
         }
         previousFrameMs = timeMs
-        pending = candidate.takeIf { it != lastSpoken && timeMs - candidateSinceMs >= stableForMs }
+        val needed = if (candidate.isEmpty()) emptyStableForMs else stableForMs
+        pending = candidate.takeIf { it != lastSpoken && timeMs - candidateSinceMs >= needed }
     }
 
     fun spoken(counts: Map<CocoLabel, Int>) {
@@ -144,9 +184,10 @@ private val englishNumbers = listOf(
     "nineteen", "twenty",
 )
 
+/** Spoken line for the child: playful, no technical wording ("Wah, ada dua kucing!" / "Look, two cats!"). */
 internal fun objectAnnouncement(counts: Map<CocoLabel, Int>, language: String): String {
     val english = language == "en"
-    if (counts.isEmpty()) return if (english) "No objects detected." else "Tidak ada benda terdeteksi."
+    if (counts.isEmpty()) return if (english) "Hmm, nothing yet. Let's find something!" else "Hmm, belum ada apa-apa. Ayo cari benda lain!"
     val numbers = if (english) englishNumbers else indonesianNumbers
     val phrases = CocoLabels.inModelOrder(counts).map { (label, count) ->
         val number = numbers.getOrNull(count) ?: count.toString()
@@ -155,5 +196,5 @@ internal fun objectAnnouncement(counts: Map<CocoLabel, Int>, language: String): 
     val conjunction = if (english) " and " else " dan "
     val description = if (phrases.size == 1) phrases.single()
         else phrases.dropLast(1).joinToString(", ") + conjunction + phrases.last()
-    return if (english) "Detected $description." else "Terdeteksi $description."
+    return if (english) "Look, $description!" else "Wah, ada $description!"
 }

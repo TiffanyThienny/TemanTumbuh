@@ -2,6 +2,8 @@ package id.temantumbuh.app.ui.marketplace
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -334,10 +336,37 @@ private fun FilterSheet(draft: FilterDraft, vm: MarketplaceViewModel) {
     }
 }
 
-/** Square thumbnail: category colour, a material-type icon and label (decorative). */
+/** TT-042: credential-free loader for covers, provided by the nav graph. Null in previews and tests. */
+val LocalPublicMedia = androidx.compose.runtime.staticCompositionLocalOf<id.temantumbuh.app.data.repository.PublicMedia?> { null }
+
+/** The material cover from the server, or null while loading / when there is none. */
+@Composable
+private fun rememberCover(url: String?): android.graphics.Bitmap? {
+    val media = LocalPublicMedia.current
+    val bmp by androidx.compose.runtime.produceState(url?.let { media?.cached(it) }, url, media) {
+        if (url != null && media != null && value == null) value = media.image(url)
+    }
+    return bmp
+}
+
+/** Square thumbnail: the cover when there is one, else category colour + material-type icon (decorative). */
 @Composable
 private fun MaterialThumb(m: Material, size: androidx.compose.ui.unit.Dp, showType: Boolean = true) {
     val (bg, fg) = placeholderColors(placeholderIndex(m.category?.id ?: m.id, PLACEHOLDER_PALETTE_SIZE))
+    val cover = rememberCover(m.coverUrl)
+    if (cover != null) {
+        Box(Modifier.size(size).clip(MaterialTheme.shapes.medium).background(bg).clearAndSetSemantics { }) {
+            androidx.compose.foundation.Image(cover.asImageBitmap(), contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (showType) {
+                Text(
+                    materialTypeLabel(m.materialType).asString(), style = MaterialTheme.typography.labelSmall, color = fg,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(TtSpacing.s1)
+                        .background(MaterialTheme.colorScheme.surface, TtPillShape).padding(horizontal = TtSpacing.s2),
+                )
+            }
+        }
+        return
+    }
     Column(
         Modifier.size(size).background(bg, MaterialTheme.shapes.medium).clearAndSetSemantics { },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -467,27 +496,45 @@ fun MaterialCard(m: Material, modifier: Modifier = Modifier, onClick: () -> Unit
     )
 }
 
-/** Downloads the MAIN file and opens it; PDFs open in the view-only screenshot-protected viewer. */
+/**
+ * Downloads the MAIN file and opens it inside the app: PDFs in the view-only viewer, video and audio in the
+ * player (TT-042); both block screenshots. Other types open in another app.
+ */
 suspend fun downloadAndOpen(
     container: AppContainer,
     context: Context,
     materialId: String,
     title: String,
-    onOpenPdf: ((fileName: String, title: String) -> Unit)? = null,
+    coverUrl: String? = null,
+    navigate: ((String) -> Unit)? = null,
 ): UiText? =
     container.materialDownloader.download(materialId, title).fold(
-        onSuccess = { downloaded ->
-            val isPdf = downloaded.mimeType.equals("application/pdf", ignoreCase = true) ||
-                downloaded.file.extension.equals("pdf", ignoreCase = true)
-            if (isPdf && onOpenPdf != null) {
-                onOpenPdf(downloaded.file.name, title)
-                null
-            } else {
-                container.materialDownloader.open(context, downloaded)
-            }
-        },
+        onSuccess = { downloaded -> openInApp(container, context, downloaded, title, coverUrl, navigate) },
         onFailure = { e -> e.userMessage },
     )
+
+/** Free preview, same in-app viewers (TT-042). */
+suspend fun previewAndOpen(container: AppContainer, context: Context, m: Material, navigate: (String) -> Unit): UiText? =
+    container.publicMedia.preview(m.id).fold(
+        onSuccess = { d -> openInApp(container, context, d, context.getString(R.string.material_preview_title, m.title), m.coverUrl, navigate) },
+        onFailure = { e -> e.userMessage },
+    )
+
+private fun openInApp(
+    container: AppContainer,
+    context: Context,
+    d: id.temantumbuh.app.data.repository.MaterialDownloader.Downloaded,
+    title: String,
+    coverUrl: String?,
+    navigate: ((String) -> Unit)?,
+): UiText? {
+    val ext = d.file.extension.lowercase()
+    return when {
+        navigate != null && (d.mimeType.equals("application/pdf", true) || ext == "pdf") -> { navigate(Routes.materialPdf(d.file.name, title)); null }
+        navigate != null && (ext == "mp4" || ext == "mp3") -> { navigate(Routes.materialMedia(d.file.name, title, coverUrl)); null }
+        else -> container.materialDownloader.open(context, d)
+    }
+}
 
 // ---------------------------------------------------------------- detail (A-07)
 
@@ -498,6 +545,7 @@ fun MaterialDetailScreen(container: AppContainer, id: String, onBack: () -> Unit
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var downloading by remember { mutableStateOf(false) }
+    var previewLoading by remember { mutableStateOf(false) }
     var downloadError by remember { mutableStateOf<UiText?>(null) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var first by remember { mutableStateOf(true) }
@@ -541,15 +589,13 @@ fun MaterialDetailScreen(container: AppContainer, id: String, onBack: () -> Unit
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        if (m.hasPreview) {
-                            Spacer(Modifier.height(TtSpacing.s3))
-                            TtSecondaryButton(
-                                stringResource(R.string.material_preview), leadingIcon = Icons.Filled.PlayArrow,
-                                onClick = {
-                                    val opened = context.startActivitySafely(Intent(Intent.ACTION_VIEW, Uri.parse(container.apiRoot + "materials/${m.id}/preview")))
-                                    downloadError = if (opened) null else NO_APP_FOR_LINK
-                                },
-                            )
+                        Spacer(Modifier.height(TtSpacing.s4))
+                        ContentsCard(m, previewLoading) {
+                            previewLoading = true; downloadError = null
+                            scope.launch {
+                                downloadError = previewAndOpen(container, context, m, navigate)
+                                previewLoading = false
+                            }
                         }
                         Spacer(Modifier.height(TtSpacing.s5))
                         AccessSection(m, kind, options, choice, s.demoEnabled, onSelect = { selected = it }, navigate = navigate)
@@ -567,9 +613,7 @@ fun MaterialDetailScreen(container: AppContainer, id: String, onBack: () -> Unit
                         kind.canDownload -> {
                             downloading = true; downloadError = null
                             scope.launch {
-                                downloadError = downloadAndOpen(container, context, m.id, m.title) { f, t ->
-                                    navigate(Routes.materialPdf(f, t))
-                                }
+                                downloadError = downloadAndOpen(container, context, m.id, m.title, m.coverUrl, navigate)
                                 downloading = false
                             }
                         }
@@ -587,15 +631,21 @@ fun MaterialDetailScreen(container: AppContainer, id: String, onBack: () -> Unit
 @Composable
 private fun DetailCover(m: Material) {
     val (bg, fg) = placeholderColors(placeholderIndex(m.category?.id ?: m.id, PLACEHOLDER_PALETTE_SIZE))
+    val cover = rememberCover(m.coverUrl)
     Box(
-        Modifier.fillMaxWidth().height(StoreSize.cover)
-            .background(bg, MaterialTheme.shapes.large),
+        Modifier.fillMaxWidth().then(if (cover != null) Modifier.aspectRatio(4f / 3f) else Modifier.height(StoreSize.cover))
+            .clip(MaterialTheme.shapes.large).background(bg),
     ) {
-        androidx.compose.foundation.Canvas(Modifier.matchParentSize().clearAndSetSemantics { }) {
+        if (cover != null) {
+            androidx.compose.foundation.Image(
+                cover.asImageBitmap(), contentDescription = stringResource(R.string.material_cover_cd, m.title),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize(),
+            )
+        } else androidx.compose.foundation.Canvas(Modifier.matchParentSize().clearAndSetSemantics { }) {
             drawCircle(fg.copy(alpha = 0.08f), radius = size.height * 0.55f, center = androidx.compose.ui.geometry.Offset(size.width * 0.88f, size.height * 0.22f))
             drawCircle(fg.copy(alpha = 0.06f), radius = size.height * 0.35f, center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.18f))
         }
-        Surface(
+        if (cover == null) Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
             modifier = Modifier.align(Alignment.Center).size(76.dp).clearAndSetSemantics { },
@@ -659,6 +709,43 @@ private fun DetailFacts(m: Material) {
                     Text(label, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
                     Text(value, style = TtTypeA.rowTitle, maxLines = 2)
                 }
+            }
+        }
+    }
+}
+
+/** TT-042: what is inside (by type) and the free sample, opened in the app. */
+@Composable
+private fun ContentsCard(m: Material, previewLoading: Boolean, onPreview: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val type = m.materialType.uppercase()
+    val points = when (type) {
+        "VIDEO" -> listOf(R.string.contents_video_1, R.string.contents_video_2, R.string.contents_common_access)
+        "AUDIO" -> listOf(R.string.contents_audio_1, R.string.contents_audio_2, R.string.contents_common_access)
+        else -> listOf(R.string.contents_pdf_1, R.string.contents_pdf_2, R.string.contents_common_access)
+    }
+    Surface(shape = MaterialTheme.shapes.large, color = cs.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+            Text(stringResource(R.string.contents_title), style = TtTypeA.tileTitle, color = cs.onSecondaryContainer, modifier = Modifier.semantics { heading() })
+            points.forEach { p ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = TtTheme.colors.success, modifier = Modifier.size(TtIconSize.md))
+                    Spacer(Modifier.width(TtSpacing.s2))
+                    Text(stringResource(p), style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
+                }
+            }
+            if (m.hasPreview) {
+                Spacer(Modifier.height(TtSpacing.s1))
+                TtPrimaryButton(
+                    stringResource(
+                        when (type) {
+                            "VIDEO" -> R.string.material_preview_video
+                            "AUDIO" -> R.string.material_preview_audio
+                            else -> R.string.material_preview_pdf
+                        },
+                    ),
+                    onClick = onPreview, modifier = Modifier.fillMaxWidth(), loading = previewLoading, leadingIcon = Icons.Filled.PlayArrow,
+                )
             }
         }
     }
@@ -912,9 +999,7 @@ fun LibraryScreen(container: AppContainer, onBack: () -> Unit, navigate: (String
                                         onOpen = {
                                             downloading = item.item.material.id; openError = null
                                             scope.launch {
-                                                openError = downloadAndOpen(container, context, item.item.material.id, item.item.material.title) { f, t ->
-                                                    navigate(Routes.materialPdf(f, t))
-                                                }
+                                                openError = downloadAndOpen(container, context, item.item.material.id, item.item.material.title, item.item.material.coverUrl, navigate)
                                                 downloading = null
                                             }
                                         },
@@ -983,7 +1068,7 @@ class ContainerOwnershipSource(private val c: AppContainer) : OwnershipSource {
         return Result.success(
             Ownership(
                 ownedIds = lib.items.map { it.item.material.id }.toSet(),
-                subscriptionActive = sub?.subscription?.status == "ACTIVE",
+                subscriptionActive = sub?.subscription?.let { it.status == "ACTIVE" && it.plan.opensMaterials } == true,
             ),
         )
     }

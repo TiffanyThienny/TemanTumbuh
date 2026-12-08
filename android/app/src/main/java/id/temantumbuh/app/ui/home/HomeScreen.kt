@@ -227,7 +227,9 @@ fun HomeScreen(container: AppContainer, navigate: (String) -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (resumed) vm.load(showLoading = false); resumed = true }
 
     Column(Modifier.fillMaxSize()) {
-        HomeHeader(s.userName, s.unread, now, scrolled = !s.loading && listState.canScrollBackward) { navigate(Routes.NOTIFICATIONS) }
+        // TT-040: the badge follows the shared unread count, which drops as soon as a notification is read.
+        val unread by container.notificationRepository.unread.collectAsStateWithLifecycle()
+        HomeHeader(s.userName, unread, now, scrolled = !s.loading && listState.canScrollBackward) { navigate(Routes.NOTIFICATIONS) }
         when {
             s.loading -> HomeSkeleton()
             s.allFailed -> ErrorView(stringResource(R.string.home_load_failed), s.offline, { vm.load() })

@@ -178,7 +178,11 @@ export interface Plan {
   duration_days: number;
   benefits: string[];
   is_active: boolean;
+  /** What the plan opens (ADR 0024). */
+  access: PlanAccess;
 }
+
+export type PlanAccess = "MATERIALS" | "AI" | "ALL";
 
 export interface Payment {
   provider: "MIDTRANS";

@@ -1,6 +1,33 @@
 package id.temantumbuh.app.ui.simulation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import id.temantumbuh.app.domain.detection.ObjectGroup
+import id.temantumbuh.app.domain.detection.ObjectGroups
+import id.temantumbuh.app.ui.theme.TtTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,14 +96,13 @@ fun ObjectDetectionScreen(onBack: () -> Unit, onOpenDemo: () -> Unit) {
             started = false
             onBack()
         })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            ContentWidth {
-                Column(
-                    Modifier.fillMaxWidth().padding(TtSpacing.learningScreen),
-                    verticalArrangement = Arrangement.spacedBy(TtSpacing.s3),
-                ) {
-                    Text(stringResource(R.string.detection_intro), style = MaterialTheme.typography.bodyLarge)
-                    if (started) {
+        if (started) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                ContentWidth {
+                    Column(
+                        Modifier.fillMaxWidth().padding(TtSpacing.learningScreen),
+                        verticalArrangement = Arrangement.spacedBy(TtSpacing.s3),
+                    ) {
                         key(attempt) {
                             LiveDetectionSession(
                                 resumed, sound, { sound = it }, Modifier.align(Alignment.CenterHorizontally),
@@ -86,16 +112,131 @@ fun ObjectDetectionScreen(onBack: () -> Unit, onOpenDemo: () -> Unit) {
                         TtSecondaryButton(
                             stringResource(R.string.detection_stop), { started = false }, Modifier.fillMaxWidth(),
                         )
-                    } else {
-                        TtSwitchRow(stringResource(R.string.detection_sound), sound, { sound = it })
-                        TtPrimaryButton(
-                            stringResource(R.string.detection_start), { started = true }, Modifier.fillMaxWidth(),
-                        )
-                        TtTextButton(stringResource(R.string.detection_open_demo), onClick = onOpenDemo)
                     }
                 }
             }
+        } else {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                ContentWidth {
+                    Column(
+                        Modifier.fillMaxWidth().padding(TtSpacing.learningScreen),
+                        verticalArrangement = Arrangement.spacedBy(TtSpacing.s4),
+                    ) {
+                        DetectionHero()
+                        PictureSteps(
+                            listOf(
+                                Icons.Filled.Search to stringResource(R.string.detection_step_1),
+                                Icons.Filled.CheckCircle to stringResource(R.string.detection_step_2),
+                                Icons.Filled.Face to stringResource(R.string.detection_step_3),
+                            ),
+                        )
+                        DetectableObjects(AppLocale.language)
+                        TtTextButton(stringResource(R.string.detection_open_demo), onClick = onOpenDemo, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            CameraStartBar(sound, { sound = it }, stringResource(R.string.detection_start)) { started = true }
         }
+    }
+}
+
+/** Short header: one line on what happens, and the privacy promise. */
+@Composable
+private fun DetectionHero() {
+    val cs = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = cs.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(TtSpacing.s4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+            Box(Modifier.size(72.dp).background(cs.surface, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Search, contentDescription = null, tint = cs.primary, modifier = Modifier.size(40.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                Text(
+                    stringResource(R.string.detection_hero_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    color = cs.onPrimaryContainer, modifier = Modifier.semantics { heading() },
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(16.dp))
+                    Text(
+                        stringResource(R.string.detection_privacy_short), style = MaterialTheme.typography.bodySmall,
+                        color = cs.onPrimaryContainer, modifier = Modifier.padding(start = TtSpacing.s1),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@StringRes
+private fun groupName(g: ObjectGroup): Int = when (g) {
+    ObjectGroup.PEOPLE_ANIMALS -> R.string.detection_group_people_animals
+    ObjectGroup.FOOD -> R.string.detection_group_food
+    ObjectGroup.KITCHEN -> R.string.detection_group_kitchen
+    ObjectGroup.HOME -> R.string.detection_group_home
+    ObjectGroup.ELECTRONICS -> R.string.detection_group_electronics
+    ObjectGroup.TOYS_SPORTS -> R.string.detection_group_toys_sports
+    ObjectGroup.BAGS_CLOTHES -> R.string.detection_group_bags
+    ObjectGroup.VEHICLES_STREET -> R.string.detection_group_vehicles
+}
+
+/**
+ * The exact list of what the camera can name (TT-041/TT-042): 8 picture tiles; a tap shows every object of the
+ * group. One short line says that anything else is not recognised.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DetectableObjects(language: String) {
+    val groups = remember { ObjectGroups.grouped() }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+        Text(
+            stringResource(R.string.detection_list_title, CocoLabels.all.size), style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() },
+        )
+        Text(stringResource(R.string.detection_list_limit_short), style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText)
+        groups.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                row.forEach { (g, labels) ->
+                    val title = stringResource(groupName(g))
+                    val cd = stringResource(R.string.detection_group_expand_cd, title, labels.size)
+                    Surface(
+                        onClick = { open = g.name },
+                        shape = MaterialTheme.shapes.large,
+                        color = groupColor(g),
+                        modifier = Modifier.weight(1f).semantics { contentDescription = cd },
+                    ) {
+                        Row(Modifier.padding(TtSpacing.s3), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
+                                ObjectGroupIcon(g, Modifier.size(30.dp))
+                            }
+                            Column(Modifier.weight(1f).padding(start = TtSpacing.s2)) {
+                                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 2)
+                                Text(stringResource(R.string.detection_group_count, labels.size), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        Text(stringResource(R.string.detection_list_tip_short), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
+    }
+    val g = groups.firstOrNull { it.first.name == open }
+    if (g != null) {
+        AlertDialog(
+            onDismissRequest = { open = null },
+            confirmButton = { TextButton(onClick = { open = null }) { Text(stringResource(R.string.action_close)) } },
+            title = { Text(stringResource(groupName(g.first))) },
+            text = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                    g.second.forEach { l ->
+                        Text(
+                            l.name(language), style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.background(groupColor(g.first), CircleShape).padding(horizontal = TtSpacing.s3, vertical = TtSpacing.s1),
+                        )
+                    }
+                }
+            },
+        )
     }
 }
 

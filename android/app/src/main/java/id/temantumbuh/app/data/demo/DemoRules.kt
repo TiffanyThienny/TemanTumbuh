@@ -22,7 +22,10 @@ import id.temantumbuh.app.ui.common.UiText
  * - `<apiRoot>auth/login`, `auth/refresh`, `auth/logout`, and the email verification of TT-034
  *   (`auth/verify-email`, `auth/verify-email/resend`), which are auth calls too;
  * - the Midtrans Sandbox payment flow (TT-029): `orders`, `orders/{id}/refresh-status`,
- *   `orders/{id}/cancel` and `bookings` (a new consultation booking, which is then paid through `orders`).
+ *   `orders/{id}/cancel` and `bookings` (a new consultation booking, which is then paid through `orders`);
+ * - `me/ai-trial` (TT-040, ADR 0024): the one free 3-day trial of the AI features is decided by the backend;
+ * - `notifications/{id}/read` and `notifications/read-all` (TT-040): the read state is the user's own, so the
+ *   unread count on the bell can go down.
  *
  * Every other method, path, host or port is refused. Payment state is decided only by the backend.
  */
@@ -30,6 +33,7 @@ object DemoWriteGuardPolicy {
     val ALLOWED_WRITE_PATHS = listOf(
         "auth/login", "auth/refresh", "auth/logout",
         "auth/verify-email", "auth/verify-email/resend",
+        "me/ai-trial",
     )
 
     /** Payment writes (TT-029), matched against the whole path after the API root. */
@@ -38,6 +42,8 @@ object DemoWriteGuardPolicy {
         Regex("^orders/[A-Za-z0-9-]{1,64}/refresh-status$"),
         Regex("^orders/[A-Za-z0-9-]{1,64}/cancel$"),
         Regex("^bookings$"),
+        Regex("^notifications/[A-Za-z0-9-]{1,64}/read$"),
+        Regex("^notifications/read-all$"),
     )
     const val HTTP_STATUS = 403
     const val ERROR_CODE = "DEMO_READ_ONLY"

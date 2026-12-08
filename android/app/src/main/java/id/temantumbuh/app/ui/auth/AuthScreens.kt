@@ -171,6 +171,7 @@ fun RegisterScreen(
     onBack: () -> Unit,
     onOpenLegal: (Int) -> Unit = {},
     onVerify: (email: String, emailSent: Boolean) -> Unit = { _, _ -> },
+    onLogin: () -> Unit = onBack,
 ) {
     val vm = viewModel { RegisterViewModel(container.authRepository) }
     val s by vm.state.collectAsStateWithLifecycle()
@@ -200,7 +201,11 @@ fun RegisterScreen(
         F_NAME -> fb.errorFor(F_NAME, s.name, AuthValidation.name(s.name)?.resolve(res))
         F_EMAIL -> fb.errorFor(F_EMAIL, s.email, AuthValidation.email(s.email)?.resolve(res))
         F_PHONE -> fb.errorFor(F_PHONE, s.phone, AuthValidation.phone(s.countryCode, s.phone)?.resolve(res))
-        F_PASSWORD -> fb.errorFor(F_PASSWORD, s.password, AuthValidation.newPassword(s.password, s.email)?.resolve(res))
+        // The checklist below the field lists every rule; the field error only points to it (no repeated rule text).
+        F_PASSWORD -> fb.errorFor(
+            F_PASSWORD, s.password,
+            AuthValidation.newPassword(s.password, s.email)?.let { res.getString(R.string.auth_error_password_see_rules) },
+        )
         F_CONFIRM -> fb.errorFor(F_CONFIRM, s.confirm, confirmError(s.password, s.confirm)?.resolve(res))
         F_TERMS -> if (fb.submitted) termsError(s.acceptedTerms, s.legalOpened)?.resolve(res) else null
         else -> null
@@ -225,7 +230,7 @@ fun RegisterScreen(
         subtitle = stringResource(R.string.auth_register_subtitle),
         compactHeader = true,
         onBack = onBack,
-        footer = { AuthSwitchRow(stringResource(R.string.auth_have_account), stringResource(R.string.auth_login_title), onBack, enabled = !s.loading) },
+        footer = { AuthSwitchRow(stringResource(R.string.auth_have_account), stringResource(R.string.auth_login_title), onLogin, enabled = !s.loading) },
     ) {
         // TT-030 A2: the app language is picked here and applies at once (the activity is recreated; the form
         // state survives in the ViewModel and rememberSaveable). Sent as `language` with the registration (TT-034).
@@ -391,14 +396,11 @@ private fun LegalConsentRow(
             Spacer(Modifier.width(TtSpacing.s1))
             Text(annotated, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(top = TtSpacing.s3))
         }
-        if (!opened) {
+        // One short hint while the box is locked (the links above open the texts); the error replaces it.
+        if (!opened && error == null) {
             Text(
                 lockedNote, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText,
                 modifier = Modifier.padding(start = TtSize.minTouch + TtSpacing.s1),
-            )
-            TtTextButton(
-                stringResource(R.string.auth_terms_read), onClick = { onOpen(LEGAL_TAB_TERMS) },
-                modifier = Modifier.padding(start = TtSize.minTouch - TtSpacing.s2),
             )
         }
         error?.let {

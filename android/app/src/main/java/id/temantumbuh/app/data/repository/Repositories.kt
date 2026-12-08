@@ -73,6 +73,8 @@ class CommerceRepository(private val api: CommerceApi) {
     suspend fun library() = apiCall { api.library().data }
     suspend fun currentSubscription() = apiCall { api.currentSubscription().data }
     suspend fun subscriptions() = apiCall { api.subscriptions().data }
+    suspend fun access() = apiCall { api.access().data }
+    suspend fun startAiTrial() = apiCall { api.startAiTrial().data }
 }
 
 class ConsultationRepository(private val api: ConsultationApi) {
@@ -87,10 +89,15 @@ class ConsultationRepository(private val api: ConsultationApi) {
 }
 
 class NotificationRepository(private val api: NotificationApi) {
+    private val _unread = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** Unread count for the bell badge (TT-040): set by the server count, lowered at once by each read. */
+    val unread: kotlinx.coroutines.flow.StateFlow<Int> = _unread
+
     suspend fun list() = apiCall { api.list().data }
-    suspend fun unreadCount() = apiCall { api.unreadCount().data.count }
+    suspend fun unreadCount() = apiCall { api.unreadCount().data.count }.onSuccess { _unread.value = it }
     suspend fun markRead(id: String) = apiCall { api.markRead(id).requireSuccess() }
-    suspend fun markAllRead() = apiCall { api.markAllRead().data.updated }
+        .onSuccess { _unread.value = (_unread.value - 1).coerceAtLeast(0) }
+    suspend fun markAllRead() = apiCall { api.markAllRead().data.updated }.onSuccess { _unread.value = 0 }
     suspend fun preferences() = apiCall { api.preferences().data.items }
     suspend fun updatePreferences(items: List<NotificationPreference>) =
         apiCall { api.updatePreferences(UpdatePreferencesRequest(items)).data.items }

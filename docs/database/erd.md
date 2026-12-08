@@ -170,6 +170,7 @@ Indexes: `consultation_sessions_one_active_idx` UNIQUE `(booking_id) WHERE statu
 | Prices and amounts are positive integer IDR | CHECKs on `materials.price`, `orders.total_amount`, `payments.gross_amount`, etc. |
 | Device token belongs to one user | `device_tokens.token UNIQUE` |
 | Plan duration in range | `subscription_plans.duration_days` CHECK 1–730. **Target state (ADR 0010); implementation pending in TT-006.** Monthly plans only; the annual plan is disabled, not deleted, and its orders, payments and subscriptions are kept |
+| Plan access (ADR 0024, migration 0007) | `subscription_plans.access` CHECK `MATERIALS`/`AI`/`ALL`, default `MATERIALS`; `users.ai_trial_ends_at` (nullable) marks the one 3-day AI trial per Parent |
 | Child profile belongs to one Parent; minimal fields | `child_profiles.parent_id` FK NOT NULL; nickname length, birth-year and `learning_needs` CHECKs |
 | One ACTIVE chat session per booking; ended sessions stay ended | partial unique index `consultation_sessions_one_active_idx`; status/`ended_at`/`end_reason` CHECKs |
 | One pending verification code per user; bounded attempts and sends | `email_verifications.user_id` PK; `attempts` CHECK 0–5; `send_count` CHECK 0–5; `code_hash` CHECK 32 bytes |

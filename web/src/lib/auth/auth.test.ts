@@ -42,8 +42,10 @@ describe("decideAccess", () => {
   });
 
   it("handles /, /login and /register", () => {
-    expect(decideAccess("/", null)).toEqual({ action: "redirect", to: "/login" });
+    expect(decideAccess("/", null)).toEqual({ action: "allow" });
+    expect(decideAccess("/", "PARENT")).toEqual({ action: "allow" });
     expect(decideAccess("/", "ADMIN")).toEqual({ action: "redirect", to: "/admin/dashboard" });
+    expect(decideAccess("/", "TEACHER")).toEqual({ action: "redirect", to: "/teacher/dashboard" });
     expect(decideAccess("/login", null)).toEqual({ action: "allow" });
     expect(decideAccess("/login", "PARENT")).toEqual({ action: "allow" });
     expect(decideAccess("/register", "TEACHER")).toEqual({ action: "redirect", to: "/teacher/dashboard" });

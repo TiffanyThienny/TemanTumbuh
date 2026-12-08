@@ -151,13 +151,14 @@ describe("RegisterForm", () => {
     expect(live).toHaveTextContent("Semua syarat kata sandi terpenuhi.");
   });
 
-  it("links the hint and the checklist to the password input (review L-6)", () => {
+  it("links the checklist to the password input and states the rules once (review L-6, TT-040)", () => {
     render(<RegisterForm />);
     const pw = screen.getByLabelText(/^Kata sandi/);
     const ids = (pw.getAttribute("aria-describedby") ?? "").split(" ");
     expect(ids).toContain("password-rules");
-    expect(ids.length).toBeGreaterThanOrEqual(2); // the hint too
-    expect(pw).toHaveAccessibleDescription(/Minimal 10 karakter.*Syarat kata sandi.*Huruf kecil.*belum terpenuhi/);
+    expect(pw).toHaveAccessibleDescription(/Syarat kata sandi.*Huruf kecil.*belum terpenuhi/);
+    // No separate hint that repeats the checklist.
+    expect(screen.queryByText(/Minimal 10 karakter, dengan huruf kecil/)).not.toBeInTheDocument();
   });
 
   it("shows the phone hint and validates an Indonesian mobile number", () => {

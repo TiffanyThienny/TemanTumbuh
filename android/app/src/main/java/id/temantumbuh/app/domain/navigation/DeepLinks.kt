@@ -28,6 +28,7 @@ object DeepLinkParser {
 
 object Routes {
     const val SPLASH = "splash"
+    const val LANDING = "landing"
     const val LOGIN = "login"
     const val REGISTER = "register"
     /**
@@ -48,6 +49,17 @@ object Routes {
     const val GESTURE = "simulation/gesture"
     const val OBJECT_CAMERA = "simulation/object"
     const val OBJECT_SIM = "simulation/object/demo"
+    /** "Benda Kesayanganku" (TT-035, ADR 0021): list, new, edit and live guess of parent-taught objects. */
+    const val MY_OBJECTS = "camera/my-objects"
+    const val MY_OBJECT_NEW = "camera/my-objects/new"
+    const val MY_OBJECT_EDIT = "camera/my-objects/edit/{id}"
+    const val MY_OBJECTS_PLAY = "camera/my-objects/play"
+    /** "Gerak & Joget" (TT-036, ADR 0022): pose dance game with the front camera. */
+    const val MOTION_GAME = "camera/motion"
+    /** "Menggambar Ajaib" (TT-037, ADR 0023): tracing home, one category, one figure. */
+    const val TRACING = "drawing"
+    const val TRACING_CATEGORY = "drawing/{category}"
+    const val TRACING_PLAY = "drawing/play/{figure}"
     const val SUMMARY = "learning/summary/{sessionId}"
     /** Demo mode: summary of a session kept on the device (no server session exists). */
     const val LOCAL_SUMMARY = "learning/local-summary/{category}/{done}/{seen}"
@@ -59,6 +71,8 @@ object Routes {
 
     const val MATERIAL = "materials/{id}"
     const val MATERIAL_PDF = "materials/pdf?file={file}&title={title}"
+    /** TT-042: in-app video / audio player for a file in the private materials cache. */
+    const val MATERIAL_MEDIA = "materials/media?file={file}&title={title}&cover={cover}"
     const val LIBRARY = "library"
     const val ORDERS = "orders"
     const val ORDER = "orders/{id}"
@@ -97,6 +111,10 @@ object Routes {
     fun material(id: String) = "materials/$id"
     fun materialPdf(file: String, title: String) =
         "materials/pdf?file=${java.net.URLEncoder.encode(file, "UTF-8").replace("+", "%20")}&title=${java.net.URLEncoder.encode(title, "UTF-8").replace("+", "%20")}"
+    fun materialMedia(file: String, title: String, cover: String? = null): String {
+        fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20")
+        return "materials/media?file=${enc(file)}&title=${enc(title)}&cover=${enc(cover.orEmpty())}"
+    }
     fun order(id: String) = "orders/$id"
     fun checkout(type: String, id: String) = "checkout/$type/$id"
     fun teacher(id: String) = "teachers/$id"
@@ -105,6 +123,9 @@ object Routes {
     fun reschedule(bookingId: String) = "bookings/$bookingId/reschedule"
     fun consultationChat(bookingId: String) = "bookings/$bookingId/chat"
     fun childEdit(id: String) = "account/children/$id/edit"
+    fun myObjectEdit(id: String) = "camera/my-objects/edit/$id"
+    fun tracingCategory(category: String) = "drawing/$category"
+    fun tracingPlay(figure: String) = "drawing/play/$figure"
     fun premium(renew: Boolean = false) = "account/premium?renew=$renew"
     fun learnCategory(code: String) = "learn/$code"
 }

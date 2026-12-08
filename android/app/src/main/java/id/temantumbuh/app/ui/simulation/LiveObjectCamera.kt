@@ -40,12 +40,17 @@ import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector
 import id.temantumbuh.app.domain.detection.CocoLabel
 import id.temantumbuh.app.domain.detection.CocoLabels
+import id.temantumbuh.app.domain.detection.DetectionSmoother
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 private const val OBJECT_MODEL_ASSET = "efficientdet_lite0_int8.tflite"
 private const val TAG = "LiveObjectCamera"
+/** Detections below this score are dropped (TT-038: 0.45 gave too many wrong guesses). */
+private const val SCORE_THRESHOLD = 0.5f
+/** Boxes smaller than this share of the frame are ignored. */
+private const val MIN_BOX_AREA = 0.01f
 
 internal enum class ObjectCameraError { CAMERA, DETECTOR }
 
@@ -93,6 +98,8 @@ internal fun LiveObjectCamera(
         var detector: ObjectDetector? = null
         var lastTimestamp = -1L
         var failed = false
+        // Main thread only: smooths labels and counts over the last frames (TT-038).
+        val smoother = DetectionSmoother()
 
         fun bindCamera() {
             if (closed.get()) return
@@ -119,12 +126,17 @@ internal fun LiveObjectCamera(
                             .setRotationDegrees(frame.imageInfo.rotationDegrees)
                             .build()
                         val bitmap = frame.toBitmap()
+                        // Read the size first: closing the MPImage recycles the bitmap.
+                        val frameArea = bitmap.width.toFloat() * bitmap.height
                         val boxes = BitmapImageBuilder(bitmap).build().use { input ->
                             // MediaPipe reports bounding boxes in the original, unrotated input.
                             engine.detectForVideo(input, options, timestamp).detections().mapNotNull { detection ->
                                 val category = detection.categories().firstOrNull() ?: return@mapNotNull null
                                 val label = CocoLabels.find(category.categoryName()) ?: return@mapNotNull null
-                                ObjectBox(label, category.score(), detection.boundingBox())
+                                val bounds = detection.boundingBox()
+                                // Tiny boxes (under 1% of the frame) are mostly far-away guesses: skip them.
+                                if (bounds.width() * bounds.height() < frameArea * MIN_BOX_AREA) return@mapNotNull null
+                                ObjectBox(label, category.score(), bounds)
                             }
                         }
                         main.execute publish@{
@@ -135,8 +147,10 @@ internal fun LiveObjectCamera(
                                 transform.mapRect(box.bounds)
                                 box.bounds.intersect(0f, 0f, preview.width.toFloat(), preview.height.toFloat())
                             }
-                            overlay.show(visible)
-                            reportFrame.value(visible.groupingBy(ObjectBox::label).eachCount(), capturedAt)
+                            val steady = smoother.add(visible.groupingBy(ObjectBox::label).eachCount(), capturedAt)
+                            // Draw only labels that are steady, so one-frame guesses do not flash on screen.
+                            overlay.show(visible.filter { it.label in steady })
+                            reportFrame.value(steady, capturedAt)
                         }
                     } catch (e: Exception) {
                         failed = true
@@ -187,7 +201,7 @@ private fun createDetector(context: Context): ObjectDetector =
         ObjectDetector.ObjectDetectorOptions.builder()
             .setBaseOptions(BaseOptions.builder().setModelAssetPath(OBJECT_MODEL_ASSET).build())
             .setRunningMode(RunningMode.VIDEO)
-            .setScoreThreshold(0.45f)
+            .setScoreThreshold(SCORE_THRESHOLD)
             .build(),
     )
 

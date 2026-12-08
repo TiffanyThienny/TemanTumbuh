@@ -154,6 +154,8 @@ func (s *Server) Router() *gin.Engine {
 	p.GET("/me/library", s.myLibrary)
 	p.GET("/me/subscription", s.mySubscription)
 	p.GET("/me/subscriptions", s.mySubscriptions)
+	p.GET("/me/access", s.myAccess)
+	p.POST("/me/ai-trial", s.startAITrial)
 	p.GET("/me/children", s.listChildren)
 	p.POST("/me/children", s.createChild)
 	p.PATCH("/me/children/:id", s.updateChild)

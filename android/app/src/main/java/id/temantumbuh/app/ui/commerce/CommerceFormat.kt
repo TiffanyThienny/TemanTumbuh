@@ -31,11 +31,23 @@ const val ORDER_MATERIAL = "MATERIAL"
 const val ORDER_SUBSCRIPTION = "SUBSCRIPTION"
 const val ORDER_CONSULTATION = "CONSULTATION"
 
-/** Decision C1 (TT-024) / ADR 0010: only a monthly plan is offered. Same window as the demo layer. */
+/** A monthly plan (about 30 days). Same window as the demo layer. */
 fun isMonthlyPlan(p: Plan): Boolean = p.isActive && p.durationDays in DemoCommerce.MONTHLY_DAYS
 
-/** Monthly plans in server order; annual and other durations are hidden, never deleted. */
+/** TT-042 (ADR 0024 amended): yearly plans (about 365 days) are offered next to the monthly ones. */
+fun isYearlyPlan(p: Plan): Boolean = p.isActive && p.durationDays in DemoCommerce.YEARLY_DAYS
+
+/** Monthly plans in server order. */
 fun monthlyPlans(plans: List<Plan>): List<Plan> = plans.filter(::isMonthlyPlan)
+
+/** Yearly plans in server order; other durations stay hidden. */
+fun yearlyPlans(plans: List<Plan>): List<Plan> = plans.filter(::isYearlyPlan)
+
+/** Price per month of a plan, rounded to whole rupiah ("setara Rp49.167 / bulan"). */
+fun monthlyEquivalent(p: Plan): Long {
+    val months = Math.round(p.durationDays / 30.4).coerceAtLeast(1)
+    return Math.round(p.price.toDouble() / months)
+}
 
 /** Short type label of a transaction row ("Materi · 29 Nov 2026"). */
 fun orderTypeLabel(type: String): UiText = when (type) {

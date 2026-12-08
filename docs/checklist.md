@@ -12,7 +12,7 @@ Owner: temantumbuh-architect. Status: ✅ done and verified · 🟡 implemented,
 | 6 | Learning session summaries | backend, android | 🟡 | Logic tested with in-memory store; real MongoDB not run |
 | 7 | Marketplace | backend, android | ✅/🟡 | API verified live; Android UI compiled + contract-tested |
 | 8 | One-time purchases | backend | 🟡 | Full state machine tested; real Midtrans Sandbox not run |
-| 9 | Subscription plans | backend, web, android | 🟡 | Activation/expiry tested; real Sandbox not run. Target: monthly only, annual plan disabled with history kept (ADR 0010); the annual plan is still seeded and active |
+| 9 | Subscription plans | backend, web, android | 🟡 | TT-040 (ADR 0024): three monthly plans with `access` MATERIALS/AI/ALL (Pustaka Ceria, Main Ajaib, Tumbuh Lengkap), `GET /me/access`, one 3-day AI trial; backend tests pass. Not yet applied to the demo DB; real Sandbox and phone QA not run. Annual plan target (ADR 0010) unchanged |
 | 10 | Teacher consultation bookings | backend, web, android | ✅ | Concurrency + late-payment tested |
 | 11 | Teacher dashboard | web | ✅ | Built, rendered via live BFF |
 | 12 | Admin dashboard | web | ✅ | Built, rendered via live BFF |

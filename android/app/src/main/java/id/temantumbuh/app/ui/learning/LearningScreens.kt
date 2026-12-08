@@ -1,5 +1,7 @@
 package id.temantumbuh.app.ui.learning
 
+import id.temantumbuh.app.domain.pose.PoseId
+import id.temantumbuh.app.ui.motion.DanceBuddy
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -198,7 +200,31 @@ fun LearningHubScreen(container: AppContainer, navigate: (String) -> Unit) {
                                 leading = { ObjectArt("ball", Modifier.size(TtSize.minTouch)) },
                                 onClick = { navigate(Routes.OBJECT_CAMERA) },
                             )
+                            // TT-035: separate feature, parent-taught objects (ADR 0021).
+                            CameraPracticeCard(
+                                title = stringResource(R.string.my_objects_title),
+                                description = stringResource(R.string.my_objects_meta),
+                                leading = { ObjectArt("bintang", Modifier.size(TtSize.minTouch)) },
+                                onClick = { navigate(Routes.MY_OBJECTS) },
+                            )
+                            // TT-036: pose dance game (ADR 0022).
+                            CameraPracticeCard(
+                                title = stringResource(R.string.motion_title),
+                                description = stringResource(R.string.motion_meta),
+                                leading = { DanceBuddy(PoseId.STAR, Modifier.size(TtSize.minTouch)) },
+                                onClick = { navigate(Routes.MOTION_GAME) },
+                            )
                         }
+                        // TT-037: tracing (ADR 0023).
+                        Spacer(Modifier.height(TtSpacing.s5))
+                        TtSectionLabel(stringResource(R.string.drawing_practice))
+                        Spacer(Modifier.height(TtSpacing.s2))
+                        CameraPracticeCard(
+                            title = stringResource(R.string.tracing_title),
+                            description = stringResource(R.string.tracing_meta),
+                            leading = { ObjectArt("bintang", Modifier.size(TtSize.minTouch)) },
+                            onClick = { navigate(Routes.TRACING) },
+                        )
                     }
                 }
             }

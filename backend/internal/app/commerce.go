@@ -572,16 +572,19 @@ func (s *Server) fulfilMaterial(ctx context.Context, tx pgx.Tx, orderID, parentI
 
 func (s *Server) fulfilSubscription(ctx context.Context, tx pgx.Tx, orderID, parentID uuid.UUID, it itemRow) error {
 	var days int
-	if err := tx.QueryRow(ctx, `SELECT duration_days FROM subscription_plans WHERE id=$1`, *it.PlanID).Scan(&days); err != nil {
+	var access string
+	if err := tx.QueryRow(ctx, `SELECT duration_days, access FROM subscription_plans WHERE id=$1`, *it.PlanID).Scan(&days, &access); err != nil {
 		return err
 	}
 	// Serialise per parent so two simultaneously paid plans stack instead of overlapping (review F-10).
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id=$1 FOR UPDATE`, parentID); err != nil {
 		return err
 	}
-	// Renewals stack after the current active period instead of overlapping it.
+	// Renewals stack after the current active period of a plan with the same access (ADR 0024) instead of
+	// overlapping it; a plan with a different access starts now.
 	var start time.Time
-	if err := tx.QueryRow(ctx, `SELECT GREATEST(now(), COALESCE(max(ends_at), now())) FROM subscriptions WHERE parent_id=$1 AND status='ACTIVE' AND ends_at > now()`, parentID).Scan(&start); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT GREATEST(now(), COALESCE(max(s.ends_at), now())) FROM subscriptions s JOIN subscription_plans p ON p.id=s.plan_id
+		WHERE s.parent_id=$1 AND s.status='ACTIVE' AND s.ends_at > now() AND p.access=$2`, parentID, access).Scan(&start); err != nil {
 		return err
 	}
 	end := start.AddDate(0, 0, days)
@@ -930,7 +933,7 @@ func (s *Server) adminReconcileOrder(c *gin.Context) {
 func (s *Server) myLibrary(c *gin.Context) {
 	ctx := c.Request.Context()
 	pid := me(c).ID
-	sub, err := s.hasActiveSubscription(ctx, s.DB.Pool, pid)
+	sub, err := s.hasMaterialsSubscription(ctx, s.DB.Pool, pid)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -992,13 +995,13 @@ type SubscriptionDTO struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-const subSelect = `SELECT s.id, ` + "p.id, p.name, p.description, p.price, p.duration_days, p.benefits, p.is_active" + `, s.status, s.starts_at, s.ends_at, s.order_id, s.parent_id, s.created_at
+const subSelect = `SELECT s.id, ` + "p.id, p.name, p.description, p.price, p.duration_days, p.benefits, p.is_active, p.access" + `, s.status, s.starts_at, s.ends_at, s.order_id, s.parent_id, s.created_at
 	FROM subscriptions s JOIN subscription_plans p ON p.id=s.plan_id`
 
 func scanSub(r pgx.CollectableRow) (SubscriptionDTO, error) {
 	var v SubscriptionDTO
 	p := &v.Plan
-	return v, r.Scan(&v.ID, &p.ID, &p.Name, &p.Description, &p.Price, &p.DurationDays, &p.Benefits, &p.IsActive, &v.Status, &v.StartsAt, &v.EndsAt, &v.OrderID, &v.ParentID, &v.CreatedAt)
+	return v, r.Scan(&v.ID, &p.ID, &p.Name, &p.Description, &p.Price, &p.DurationDays, &p.Benefits, &p.IsActive, &p.Access, &v.Status, &v.StartsAt, &v.EndsAt, &v.OrderID, &v.ParentID, &v.CreatedAt)
 }
 
 func (s *Server) mySubscription(c *gin.Context) {

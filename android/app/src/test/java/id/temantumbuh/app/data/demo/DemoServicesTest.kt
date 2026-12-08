@@ -101,10 +101,11 @@ class DemoServicesTest {
     }
 
     @Test
-    fun onlyMonthlyPlansCanBeSimulated() = runBlocking {
+    fun onlyMonthlyOrYearlyPlansCanBeSimulated() = runBlocking {
         val services = DemoServices(enabled(MemoryStore()), FakeServer(), clock)
-        assertTrue(services.commerce.simulateSubscription(Plan("y", "Tahunan", price = 400_000, durationDays = 365)).isFailure)
-        services.commerce.simulateSubscription(Plan("m", "Bulanan", price = 49_000, durationDays = 30)).getOrThrow()
+        // TT-042: monthly and yearly are offered; any other duration is refused.
+        assertTrue(services.commerce.simulateSubscription(Plan("q", "Triwulan", price = 150_000, durationDays = 90)).isFailure)
+        services.commerce.simulateSubscription(Plan("m", "Bulanan", price = 59_000, durationDays = 30)).getOrThrow()
         assertTrue(services.commerce.currentSubscription().getOrThrow()!!.isSimulated)
     }
 

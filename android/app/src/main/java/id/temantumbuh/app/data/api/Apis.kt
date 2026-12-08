@@ -179,6 +179,14 @@ interface CommerceApi {
 
     @GET("me/subscriptions")
     suspend fun subscriptions(): Envelope<List<Subscription>>
+
+    /** ADR 0024: what the plans and the AI trial open now. */
+    @GET("me/access")
+    suspend fun access(): Envelope<AccessInfo>
+
+    /** Starts the one free 3-day AI trial; 409 TRIAL_USED when used before. */
+    @POST("me/ai-trial")
+    suspend fun startAiTrial(): Envelope<AccessInfo>
 }
 
 interface ConsultationApi {

@@ -96,10 +96,25 @@ func (s *Server) getMaterial(ctx context.Context, q platform.Querier, id uuid.UU
 }
 
 // hasActiveSubscription reads PostgreSQL directly (never cache): subscription validity is authoritative.
+// Any plan counts (used for the extra child profiles of ADR 0018).
 func (s *Server) hasActiveSubscription(ctx context.Context, q platform.Querier, parentID uuid.UUID) (bool, error) {
 	var ok bool
 	err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions WHERE parent_id=$1 AND status='ACTIVE' AND starts_at<=now() AND ends_at>now())`, parentID).Scan(&ok)
 	return ok, err
+}
+
+// hasPlanAccess reports an active subscription whose plan opens [access] ("MATERIALS" or "AI"); an
+// ALL plan opens both (ADR 0024). Read from PostgreSQL, never cached.
+func (s *Server) hasPlanAccess(ctx context.Context, q platform.Querier, parentID uuid.UUID, access string) (bool, error) {
+	var ok bool
+	err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions s JOIN subscription_plans p ON p.id=s.plan_id
+		WHERE s.parent_id=$1 AND s.status='ACTIVE' AND s.starts_at<=now() AND s.ends_at>now() AND p.access IN ($2,'ALL'))`, parentID, access).Scan(&ok)
+	return ok, err
+}
+
+// hasMaterialsSubscription: subscription materials open only with a MATERIALS or ALL plan (ADR 0024).
+func (s *Server) hasMaterialsSubscription(ctx context.Context, q platform.Querier, parentID uuid.UUID) (bool, error) {
+	return s.hasPlanAccess(ctx, q, parentID, "MATERIALS")
 }
 
 // materialAccess computes entitlement from PostgreSQL for each material id.
@@ -107,7 +122,7 @@ func (s *Server) materialAccess(ctx context.Context, parentID uuid.UUID, ms []*M
 	if len(ms) == 0 {
 		return nil
 	}
-	sub, err := s.hasActiveSubscription(ctx, s.DB.Pool, parentID)
+	sub, err := s.hasMaterialsSubscription(ctx, s.DB.Pool, parentID)
 	if err != nil {
 		return err
 	}
@@ -291,7 +306,7 @@ func (s *Server) materialDownload(c *gin.Context) {
 		}
 		allowed = owned
 		if !allowed && subEligible && status == "APPROVED" {
-			if allowed, err = s.hasActiveSubscription(ctx, s.DB.Pool, p.ID); err != nil {
+			if allowed, err = s.hasMaterialsSubscription(ctx, s.DB.Pool, p.ID); err != nil {
 				httpx.Fail(c, err)
 				return
 			}

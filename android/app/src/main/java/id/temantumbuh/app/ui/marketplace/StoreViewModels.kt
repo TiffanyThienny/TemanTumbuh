@@ -7,6 +7,7 @@ import id.temantumbuh.app.ui.common.userMessage
 import id.temantumbuh.app.data.demo.MaterialAccessView
 import id.temantumbuh.app.data.demo.MergedLibraryItem
 import id.temantumbuh.app.data.demo.MergedSubscription
+import id.temantumbuh.app.domain.model.PlanAccess
 import id.temantumbuh.app.domain.model.Material
 import id.temantumbuh.app.domain.model.Plan
 import id.temantumbuh.app.ui.commerce.CommercePort
@@ -16,7 +17,8 @@ import id.temantumbuh.app.ui.common.toErrorState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.launch
+
 import id.temantumbuh.app.ui.common.UiText
 
 // ViewModels of the Design A Toko screens (TT-027 S3) over [CommercePort]: server reads plus the local
@@ -56,8 +58,9 @@ class MaterialDetailViewModel(private val id: String, private val port: Commerce
         port.material(id).fold(
             onSuccess = { m ->
                 val access = port.accessFor(m)
-                val plan = monthlyPlans(port.plans().getOrDefault(emptyList())).firstOrNull()
-                val activeSub = port.currentSubscription().getOrNull()?.subscription?.status == "ACTIVE"
+                // TT-040: subscription materials open with a materials plan (Pustaka Ceria) or the full plan.
+                val plan = monthlyPlans(port.plans().getOrDefault(emptyList())).let { ps -> ps.firstOrNull { it.access == PlanAccess.MATERIALS } ?: ps.firstOrNull { it.opensMaterials } }
+                val activeSub = port.currentSubscription().getOrNull()?.subscription?.let { it.status == "ACTIVE" && it.plan.opensMaterials } == true
                 _state.update { it.copy(material = UiState.Success(m), access = access, monthlyPlan = plan ?: it.monthlyPlan, hasActiveSubscription = activeSub) }
             },
             onFailure = { e -> if (showErrors) _state.update { it.copy(material = e.toErrorState()) } },

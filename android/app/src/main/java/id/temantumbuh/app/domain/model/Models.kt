@@ -150,6 +150,29 @@ data class Plan(
     @SerialName("duration_days") val durationDays: Int,
     val benefits: List<String> = emptyList(),
     @SerialName("is_active") val isActive: Boolean = true,
+    /** What the plan opens (ADR 0024): [PlanAccess.MATERIALS], [PlanAccess.AI] or [PlanAccess.ALL]. */
+    val access: String = PlanAccess.MATERIALS,
+) {
+    val opensMaterials: Boolean get() = access == PlanAccess.MATERIALS || access == PlanAccess.ALL
+    val opensAi: Boolean get() = access == PlanAccess.AI || access == PlanAccess.ALL
+}
+
+object PlanAccess {
+    const val MATERIALS = "MATERIALS"
+    const val AI = "AI"
+    const val ALL = "ALL"
+}
+
+/** `GET /me/access` (ADR 0024): what the Parent can open now, computed by the server. */
+@Serializable
+data class AccessInfo(
+    val materials: Boolean = false,
+    val ai: Boolean = false,
+    /** SUBSCRIPTION, TRIAL or null. */
+    @SerialName("ai_source") val aiSource: String? = null,
+    @SerialName("ai_trial_ends_at") val aiTrialEndsAt: String? = null,
+    @SerialName("ai_trial_available") val aiTrialAvailable: Boolean = false,
+    val subscriptions: List<Subscription> = emptyList(),
 )
 
 @Serializable

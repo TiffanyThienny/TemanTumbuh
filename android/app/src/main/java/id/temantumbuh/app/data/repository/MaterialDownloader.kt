@@ -50,12 +50,14 @@ class MaterialDownloader(
         }
     }
 
-    private fun extensionFor(mime: String) = when (mime) {
-        "application/pdf" -> "pdf"
-        "video/mp4" -> "mp4"
-        "audio/mpeg" -> "mp3"
-        "image/jpeg" -> "jpg"
-        "image/png" -> "png"
-        else -> "bin"
+    companion object {
+        fun extensionFor(mime: String) = when (mime) {
+            "application/pdf" -> "pdf"
+            "video/mp4" -> "mp4"
+            "audio/mpeg" -> "mp3"
+            "image/jpeg" -> "jpg"
+            "image/png" -> "png"
+            else -> "bin"
+        }
     }
 }

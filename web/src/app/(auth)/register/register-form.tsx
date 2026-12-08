@@ -10,7 +10,6 @@ import { Checkbox, FormErrorSummary, PasswordField, TagsField, TextArea, TextFie
 import { Banner } from "@/components/ui/states";
 import { Icon } from "@/components/ui/icon";
 import { PasswordChecklist } from "@/components/ui/password-checklist";
-import { PASSWORD_HINT } from "@/lib/validation/password";
 import { PHONE_HINT } from "@/lib/validation/phone";
 import { FILE_RULES, validateFile } from "@/lib/validation/material";
 import { uploadWithProgress } from "@/lib/api/client";
@@ -40,14 +39,6 @@ export function registerErrorResult(status: number, error: { code?: string; deta
 }
 
 function FormSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
-  const [legalOpen, setLegalOpen] = useState<"terms" | "privacy" | null>(null);
-  const [legalOpened, setLegalOpened] = useState(false);
-
-  const openLegal = (tab: "terms" | "privacy") => {
-    setLegalOpened(true);
-    setLegalOpen(tab);
-  };
-
   return (
     <fieldset className="flex min-w-0 flex-col gap-4 border-t border-border pt-5 first-of-type:border-t-0 first-of-type:pt-0">
       <legend className="mb-1 w-full">
@@ -149,8 +140,9 @@ export function RegisterForm() {
   const summaryErrors = form.submitted ? errors : {};
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-5 shadow-1 sm:p-8">
-      <h1 className="text-2xl leading-8 font-bold">Daftar sebagai guru</h1>
+    <div className="rounded-2xl border border-border bg-surface p-5 shadow-1 sm:p-8">
+      <p className="text-sm font-semibold text-primary">Untuk guru PAUD</p>
+      <h1 className="mt-1 font-friendly text-3xl leading-10 font-extrabold">Daftar sebagai guru</h1>
       <p className="mt-1 text-on-surface-variant">
         Akun guru diverifikasi oleh admin sebelum materi dan layanan konsultasi bisa tayang. Orang tua mendaftar melalui aplikasi Android.
       </p>
@@ -214,7 +206,6 @@ export function RegisterForm() {
             required
             autoComplete="new-password"
             enterKeyHint="next"
-            hint={PASSWORD_HINT}
             aria-describedby="password-rules"
             value={values.password}
             error={errors.password}

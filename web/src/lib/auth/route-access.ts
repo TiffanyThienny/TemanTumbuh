@@ -35,8 +35,10 @@ export function decideAccess(pathname: string, role: Role | null | undefined): A
     return { action: "allow" };
   }
 
+  // TT-040: "/" is the public landing page; signed-in Teachers and Admins go straight to their dashboard.
   if (pathname === "/") {
-    return { action: "redirect", to: homeForRole(role) };
+    if (role === "TEACHER" || role === "ADMIN") return { action: "redirect", to: homeForRole(role) };
+    return { action: "allow" };
   }
 
   if (!required) return { action: "allow" };

@@ -83,8 +83,9 @@ export function LoginForm() {
   const notice = reason ? REASON_MESSAGES[reason] : undefined;
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-5 shadow-1 sm:p-8">
-      <h1 className="text-2xl leading-8 font-bold">Selamat datang</h1>
+    <div className="rounded-2xl border border-border bg-surface p-5 shadow-1 sm:p-8">
+      <p className="text-sm font-semibold text-primary">Guru &amp; Admin</p>
+      <h1 className="mt-1 font-friendly text-3xl leading-10 font-extrabold">Selamat datang kembali</h1>
       <p className="mt-1 text-on-surface-variant">Masuk ke dasbor Guru atau panel Admin TemanTumbuh.</p>
       {/* Banners carry role="alert"/"status" themselves; no extra aria-live wrapper (double announcement). */}
       <div className="mt-4 space-y-3 empty:hidden">

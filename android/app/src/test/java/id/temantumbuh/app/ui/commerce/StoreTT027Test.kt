@@ -111,6 +111,16 @@ class StoreTT027Test {
     }
 
     @Test
+    fun `yearly plans are listed separately with a per-month price`() {
+        val yearly = annual.copy(durationDays = 365, price = 990_000)
+        assertEquals(listOf(yearly), yearlyPlans(listOf(yearly, monthly, annual.copy(durationDays = 90))))
+        assertFalse(isYearlyPlan(yearly.copy(isActive = false)))
+        assertFalse(isYearlyPlan(monthly))
+        assertEquals(82_500L, monthlyEquivalent(yearly))
+        assertEquals(monthly.price.toLong(), monthlyEquivalent(monthly))
+    }
+
+    @Test
     fun `purchase options are one-time plus the monthly plan only`() {
         val both = purchaseOptions(material(), monthly)
         assertEquals(listOf(PurchaseKind.ONE_TIME, PurchaseKind.MONTHLY), both.map { it.kind })

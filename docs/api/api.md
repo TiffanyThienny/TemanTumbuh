@@ -116,7 +116,10 @@ Material      { "id", "teacher": {"id","name","photo_url"}, "category": Category
                 "cover_url", "has_preview", "rejection_reason", "sales_count", "created_at", "updated_at",
                 "access": {"owned": bool, "via_subscription": bool, "can_download": bool} }   // access only for authenticated parent
 MaterialFile  { "id", "kind", "original_name", "mime_type", "size_bytes", "created_at" }
-Plan          { "id", "name", "description", "price", "duration_days", "benefits": [""], "is_active" }
+Plan          { "id", "name", "description", "price", "duration_days", "benefits": [""], "is_active",
+                "access": "MATERIALS"|"AI"|"ALL" }   // ADR 0024: what the plan opens
+Access        { "materials": bool, "ai": bool, "ai_source": "SUBSCRIPTION"|"TRIAL"|null,
+                "ai_trial_ends_at": ts|null, "ai_trial_available": bool, "subscriptions": [Subscription] }
 Order         { "id", "order_code", "type", "status", "total_amount", "currency": "IDR",
                 "items": [{ "item_type", "title", "unit_price", "quantity", "material_id", "plan_id", "booking_id" }],
                 "payment": Payment, "expires_at", "paid_at", "created_at", "updated_at" }
@@ -305,7 +308,7 @@ Simulation results with `session_id` are recorded as `SIMULATION_RESULT` events.
 | GET | /teachers/{id} | - | `{profile, services: Service[] (active), rating_avg, rating_count}` |
 | GET | /teachers/{id}/reviews | - | paginated Review[] |
 | GET | /teachers/{id}/slots | - | `?service_id&from=YYYY-MM-DD&days=1..14` → Slot[] free slots (Asia/Jakarta), authoritative DB read, not cached. TT-032: never returns a slot after the [booking limit](#booking-limit-tt-032); a `from` beyond the limit returns `[]` (200, not an error); `days` outside 1..14 is still 422 |
-| GET | /subscription-plans | - | active plans, cached. **Target state (ADR 0010); implementation pending in TT-006.** Only the monthly plan is listed; today the annual plan is still returned |
+| GET | /subscription-plans | - | active plans, cached, ordered by price then MATERIALS, AI, ALL. Reference seed (ADR 0024): "Pustaka Ceria" (MATERIALS, 49 000), "Main Ajaib" (AI, 49 000), "Tumbuh Lengkap" (ALL, 89 000), 30 days each. **Target state (ADR 0010); implementation pending in TT-006.** Only the monthly plan is listed; today the annual plan is still returned |
 | GET | /files/public/{key} | - | cover images and teacher photos |
 
 ## Parent commerce
@@ -319,8 +322,10 @@ Simulation results with `session_id` are recorded as `SIMULATION_RESULT` events.
 | POST | /orders/{id}/refund-request | PARENT | PAID only, `{reason}` → 201 Refund |
 | GET | /me/orders | PARENT | `?status&type` |
 | GET | /me/library | PARENT | `[{material, source:"PURCHASE"|"SUBSCRIPTION", granted_at}]` |
-| GET | /me/subscription | PARENT | current ACTIVE Subscription or `null` |
+| GET | /me/subscription | PARENT | current ACTIVE Subscription (latest end, any plan) or `null`. Use `/me/access` to see what is open |
 | GET | /me/subscriptions | PARENT | history |
+| GET | /me/access | PARENT | Access (ADR 0024), from PostgreSQL, `no-store`. `materials`: an active MATERIALS or ALL plan opens subscription materials. `ai`: an active AI or ALL plan, or a running trial, opens the interactive features (Tebak Benda camera, Benda Kesayanganku, Gerak & Joget, Menggambar Ajaib); these run on the device, so the app enforces the gate with this answer |
+| POST | /me/ai-trial | PARENT | starts the one free 3-day AI trial and returns Access. 409 `TRIAL_USED` when it was started before (also after it ended) |
 | POST | /payments/midtrans/notification | - (signature) | Midtrans HTTP notification. 200 on processed/duplicate, 403 invalid signature, 404 unknown order, 422 amount mismatch |
 
 ## Consultations (Parent)
@@ -456,7 +461,7 @@ Rules (all enforced by the backend):
 | GET/POST | /admin/learning/contents | `?category` ; POST LearningContent fields |
 | PATCH/DELETE | /admin/learning/contents/{id} | |
 | GET/POST | /admin/subscription-plans | **Target state (ADR 0010); implementation pending in TT-006.** Monthly plans only; today any `duration_days` is accepted |
-| PATCH | /admin/subscription-plans/{id} | price changes affect new orders only. Target (ADR 0010, TT-006): the annual plan is disabled (not deleted), history kept |
+| PATCH | /admin/subscription-plans/{id} | `access` (`MATERIALS`/`AI`/`ALL`, default `MATERIALS` on create) is accepted on create and update. Price changes affect new orders only. Target (ADR 0010, TT-006): the annual plan is disabled (not deleted), history kept |
 | GET | /admin/subscriptions | `?status` |
 | GET | /admin/orders | `?status&type&from&to&q` |
 | GET | /admin/orders/{id} | order + payment events + refunds |

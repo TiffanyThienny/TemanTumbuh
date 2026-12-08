@@ -1,5 +1,15 @@
 package id.temantumbuh.app.ui
 
+import id.temantumbuh.app.ui.access.AiGate
+import id.temantumbuh.app.ui.access.ChildGate
+import id.temantumbuh.app.ui.marketplace.LocalPublicMedia
+import id.temantumbuh.app.ui.marketplace.MaterialMediaScreen
+import id.temantumbuh.app.ui.landing.LandingScreen
+import id.temantumbuh.app.ui.motion.MotionGameScreen
+import id.temantumbuh.app.domain.tracing.TraceCategory
+import id.temantumbuh.app.ui.tracing.TracingCategoryScreen
+import id.temantumbuh.app.ui.tracing.TracingHomeScreen
+import id.temantumbuh.app.ui.tracing.TracingPlayScreen
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -13,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +61,9 @@ import id.temantumbuh.app.ui.marketplace.*
 import id.temantumbuh.app.ui.notifications.NotificationsScreen
 import id.temantumbuh.app.ui.simulation.GestureSimulationScreen
 import id.temantumbuh.app.ui.simulation.ObjectDetectionScreen
+import id.temantumbuh.app.ui.simulation.MyObjectEditScreen
+import id.temantumbuh.app.ui.simulation.MyObjectsPlayScreen
+import id.temantumbuh.app.ui.simulation.MyObjectsScreen
 import id.temantumbuh.app.ui.simulation.ObjectSimulationScreen
 
 import androidx.compose.ui.res.stringResource
@@ -178,7 +192,13 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
     }
     val idArg = listOf(navArgument("id") { type = NavType.StringType })
 
-    NavHost(nav, startDestination = remember { if (startLoggedIn) Routes.HOME else Routes.LOGIN }) {
+    // TT-040: a signed-out start opens the landing page first; logout still returns to the login form.
+    // TT-042: covers in lists and details load through the credential-free client.
+    CompositionLocalProvider(LocalPublicMedia provides c.publicMedia) {
+    NavHost(nav, startDestination = remember { if (startLoggedIn) Routes.HOME else Routes.LANDING }) {
+        composable(Routes.LANDING) {
+            LandingScreen(onRegister = { go(Routes.REGISTER) }, onLogin = { go(Routes.LOGIN) })
+        }
         composable(Routes.LOGIN) {
             LoginScreen(
                 c, onLoggedIn = toHome, onRegister = { go(Routes.REGISTER) },
@@ -190,8 +210,13 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
             RegisterScreen(
                 c, onRegistered = toHome, onBack = backFrom(e),
                 onOpenLegal = { tab -> go(Routes.legal(tab)) },
-                // Register is replaced by the verify screen: back from there returns to Login.
-                onVerify = { email, sent -> nav.navigate(Routes.verifyEmail(email, resend = false, sent = sent)) { popUpTo(Routes.LOGIN); launchSingleTop = true } },
+                // "Sudah punya akun? Masuk" opens Login in place of Register (also when Register came from the landing page).
+                onLogin = { nav.navigate(Routes.LOGIN) { popUpTo(Routes.REGISTER) { inclusive = true }; launchSingleTop = true } },
+                // Register is replaced by the verify screen: back from there returns to Login (or the landing page).
+                onVerify = { email, sent ->
+                    val anchor = if (runCatching { nav.getBackStackEntry(Routes.LOGIN) }.isSuccess) Routes.LOGIN else Routes.LANDING
+                    nav.navigate(Routes.verifyEmail(email, resend = false, sent = sent)) { popUpTo(anchor); launchSingleTop = true }
+                },
             )
         }
         composable(Routes.LEGAL, listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })) { e ->
@@ -218,7 +243,9 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
         }
 
         composable(Routes.HOME) { HomeScreen(c, go) }
-        composable(Routes.LEARN) { LearningHubScreen(c, go) }
+        // TT-042: every learning menu needs a child learning profile first.
+        val addChild = { go(Routes.CHILD_NEW) }
+        composable(Routes.LEARN) { ChildGate(c, addChild) { LearningHubScreen(c, go) } }
         composable(Routes.MARKETPLACE) { MarketplaceScreen(c, go) }
         composable(Routes.CONSULT) { ConsultationsScreen(c, go) }
         composable(Routes.ACCOUNT) { AccountScreen(c, go, onLoggedOut = toLogin) }
@@ -231,14 +258,14 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
             ),
         ) { e ->
             val cat = e.arguments?.getString("category").orEmpty()
-            LearningScreen(
+            ChildGate(c, addChild, backFrom(e)) { LearningScreen(
                 c, cat, onExit = backFrom(e),
                 onFinished = { sid -> nav.navigate(Routes.summary(sid)) { popUpTo(Routes.LEARNING) { inclusive = true } } },
                 startItem = e.arguments?.getString("item"),
                 // Demo mode (ADR 0017): no server session exists, so the summary is the local one.
                 onLocalFinished = { r -> nav.navigate(Routes.localSummary(cat, r.done, r.seen)) { popUpTo(Routes.LEARNING) { inclusive = true } } },
                 onOpenCamera = { go(Routes.OBJECT_CAMERA) },
-            )
+            ) }
         }
         composable(
             Routes.LOCAL_SUMMARY,
@@ -268,13 +295,43 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
         composable(Routes.HISTORY) { e -> LearningHistoryScreen(c, backFrom(e), go) }
         composable(Routes.HISTORY_ALL) { e -> LearningHistoryAllScreen(c, backFrom(e), go) }
         composable(Routes.LEARN_CATEGORY, listOf(navArgument("category") { type = NavType.StringType })) { e ->
-            LearningCategoryScreen(c, e.arguments?.getString("category").orEmpty(), backFrom(e), go)
+            ChildGate(c, addChild, backFrom(e)) { LearningCategoryScreen(c, e.arguments?.getString("category").orEmpty(), backFrom(e), go) }
         }
         composable(Routes.GESTURE) { e ->
-            GestureSimulationScreen(c, backFrom(e)) { sid -> if (sid != null) nav.navigate(Routes.summary(sid)) { popUpTo(Routes.GESTURE) { inclusive = true } } else backFrom(e)() }
+            ChildGate(c, addChild, backFrom(e)) { GestureSimulationScreen(c, backFrom(e)) { sid -> if (sid != null) nav.navigate(Routes.summary(sid)) { popUpTo(Routes.GESTURE) { inclusive = true } } else backFrom(e)() } }
         }
+        // TT-040 (ADR 0024): the interactive features open with a Main Ajaib / Tumbuh Lengkap plan or the 3-day trial.
+        val plans = { go(Routes.SUBSCRIPTION) }
         composable(Routes.OBJECT_CAMERA) { e ->
-            ObjectDetectionScreen(backFrom(e), onOpenDemo = { go(Routes.OBJECT_SIM) })
+            LearnAiGate(c, backFrom(e), plans, addChild) { ObjectDetectionScreen(backFrom(e), onOpenDemo = { go(Routes.OBJECT_SIM) }) }
+        }
+        composable(Routes.MY_OBJECTS) { e ->
+            LearnAiGate(c, backFrom(e), plans, addChild) {
+                MyObjectsScreen(
+                    backFrom(e), onAdd = { go(Routes.MY_OBJECT_NEW) }, onEdit = { go(Routes.myObjectEdit(it)) },
+                    onPlay = { go(Routes.MY_OBJECTS_PLAY) },
+                )
+            }
+        }
+        composable(Routes.MY_OBJECT_NEW) { e -> LearnAiGate(c, backFrom(e), plans, addChild) { MyObjectEditScreen(null, backFrom(e)) } }
+        composable(Routes.MY_OBJECT_EDIT, idArg) { e -> LearnAiGate(c, backFrom(e), plans, addChild) { MyObjectEditScreen(e.arguments?.getString("id"), backFrom(e)) } }
+        composable(Routes.MY_OBJECTS_PLAY) { e ->
+            LearnAiGate(c, backFrom(e), plans, addChild) {
+                MyObjectsPlayScreen(backFrom(e), onManage = { nav.navigate(Routes.MY_OBJECTS) { popUpTo(Routes.MY_OBJECTS_PLAY) { inclusive = true }; launchSingleTop = true } })
+            }
+        }
+        composable(Routes.MOTION_GAME) { e -> LearnAiGate(c, backFrom(e), plans, addChild) { MotionGameScreen(backFrom(e)) } }
+        composable(Routes.TRACING) { e -> LearnAiGate(c, backFrom(e), plans, addChild) { TracingHomeScreen(backFrom(e)) { go(Routes.tracingCategory(it.name)) } } }
+        composable(Routes.TRACING_CATEGORY, listOf(navArgument("category") { type = NavType.StringType })) { e ->
+            val category = TraceCategory.entries.firstOrNull { it.name == e.arguments?.getString("category") } ?: TraceCategory.LINES
+            LearnAiGate(c, backFrom(e), plans, addChild) { TracingCategoryScreen(category, backFrom(e)) { go(Routes.tracingPlay(it)) } }
+        }
+        composable(Routes.TRACING_PLAY, listOf(navArgument("figure") { type = NavType.StringType })) { e ->
+            LearnAiGate(c, backFrom(e), plans, addChild) {
+                TracingPlayScreen(e.arguments?.getString("figure").orEmpty(), backFrom(e)) { next ->
+                    nav.navigate(Routes.tracingPlay(next)) { popUpTo(Routes.TRACING_PLAY) { inclusive = true } }
+                }
+            }
         }
         composable(Routes.OBJECT_SIM) { e ->
             ObjectSimulationScreen(c, backFrom(e)) { sid ->
@@ -284,6 +341,19 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
         }
 
         composable(Routes.MATERIAL, idArg) { e -> MaterialDetailScreen(c, e.arguments?.getString("id").orEmpty(), backFrom(e), go) }
+        composable(
+            Routes.MATERIAL_MEDIA,
+            listOf(
+                navArgument("file") { type = NavType.StringType },
+                navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                navArgument("cover") { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) { e ->
+            MaterialMediaScreen(
+                c, e.arguments?.getString("file").orEmpty(), e.arguments?.getString("title").orEmpty(),
+                e.arguments?.getString("cover").orEmpty().ifBlank { null }, backFrom(e),
+            )
+        }
         composable(
             Routes.MATERIAL_PDF,
             listOf(navArgument("file") { type = NavType.StringType }, navArgument("title") { type = NavType.StringType; defaultValue = "" }),
@@ -360,6 +430,7 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
             )
         }
     }
+    }
 }
 
 @Composable
@@ -372,4 +443,10 @@ private fun NotificationPermissionRequest() {
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
+}
+
+/** TT-042: the interactive features need a child learning profile first, then a plan or the trial (ADR 0024). */
+@Composable
+private fun LearnAiGate(c: AppContainer, onBack: () -> Unit, onPlans: () -> Unit, onAddChild: () -> Unit, content: @Composable () -> Unit) {
+    ChildGate(c, onAddChild, onBack) { AiGate(c, onBack, onPlans, content) }
 }

@@ -9,8 +9,36 @@ class ObjectSpeechTest {
     private val chair = checkNotNull(CocoLabels.find("chair"))
     private val visible = mapOf(person to 2, chair to 1)
 
-    @Test fun waitsForStableCountsAndIgnoresBoxOrderingAndRepeatedFrames() {
+    @Test fun defaultAnnouncesAfter250MillisecondsAndEmptyOnlyAfterLonger() {
         val speech = StableObjectAnnouncement()
+        speech.observe(visible, 0)
+        speech.observe(visible, 249)
+        assertNull(speech.pending)
+        speech.observe(visible, 250)
+        assertEquals(visible, speech.pending)
+        speech.spoken(visible)
+        speech.observe(emptyMap(), 300)
+        speech.observe(emptyMap(), 1_300)
+        assertNull(speech.pending)
+        speech.observe(emptyMap(), 2_800)
+        assertEquals(emptyMap<CocoLabel, Int>(), speech.pending)
+    }
+
+    @Test fun smootherDropsOneFrameFlickersAndSteadiesCounts() {
+        val smoother = DetectionSmoother()
+        val cup = checkNotNull(CocoLabels.find("cup"))
+        // A chair seen in one frame only never appears; cups flicker 1/2/1 and settle on 1.
+        assertEquals(mapOf(cup to 1), smoother.add(mapOf(cup to 1), 0))
+        assertEquals(emptyMap<CocoLabel, Int>(), smoother.add(mapOf(chair to 1), 60).filterKeys { it == chair })
+        smoother.add(mapOf(cup to 2), 120)
+        val out = smoother.add(mapOf(cup to 1), 180)
+        assertEquals(mapOf(cup to 1), out)
+        // Old frames expire: after a long pause only the new frame counts.
+        assertEquals(mapOf(chair to 1), smoother.add(mapOf(chair to 1), 5_000))
+    }
+
+    @Test fun waitsForStableCountsAndIgnoresBoxOrderingAndRepeatedFrames() {
+        val speech = StableObjectAnnouncement(stableForMs = 1_000)
         speech.observe(visible, 0)
         speech.observe(visible, 999)
         assertNull(speech.pending)
@@ -22,7 +50,7 @@ class ObjectSpeechTest {
     }
 
     @Test fun brieflyMissingObjectsDoNotResetTheLastSpokenResult() {
-        val speech = StableObjectAnnouncement()
+        val speech = StableObjectAnnouncement(stableForMs = 1_000)
         speech.spoken(visible)
         speech.observe(emptyMap(), 1_500)
         speech.observe(visible, 1_800)
@@ -31,7 +59,7 @@ class ObjectSpeechTest {
     }
 
     @Test fun stableChangeReplacesAnUnspokenResultAndCanAnnounceAnEmptySceneOnce() {
-        val speech = StableObjectAnnouncement()
+        val speech = StableObjectAnnouncement(stableForMs = 1_000, emptyStableForMs = 1_000)
         speech.observe(visible, 0)
         speech.observe(visible, 1_000)
         val changed = mapOf(chair to 2)
@@ -49,7 +77,7 @@ class ObjectSpeechTest {
     }
 
     @Test fun longPauseDoesNotCountAsStabilityAndInitialEmptySceneIsSilent() {
-        val speech = StableObjectAnnouncement()
+        val speech = StableObjectAnnouncement(stableForMs = 1_000)
         speech.observe(emptyMap(), 0)
         speech.observe(emptyMap(), 1_000)
         assertNull(speech.pending)
@@ -62,10 +90,10 @@ class ObjectSpeechTest {
 
     @Test fun formatsIndonesianAndEnglishWithStableOrderAndEnglishPlural() {
         val sortedDifferently = linkedMapOf(chair to 1, person to 2)
-        assertEquals("Terdeteksi dua orang dan satu kursi.", objectAnnouncement(sortedDifferently, "id"))
-        assertEquals("Detected two people and one chair.", objectAnnouncement(sortedDifferently, "en"))
-        assertEquals("Detected two chairs.", objectAnnouncement(mapOf(chair to 2), "en"))
-        assertEquals("Tidak ada benda terdeteksi.", objectAnnouncement(emptyMap(), "id"))
+        assertEquals("Wah, ada dua orang dan satu kursi!", objectAnnouncement(sortedDifferently, "id"))
+        assertEquals("Look, two people and one chair!", objectAnnouncement(sortedDifferently, "en"))
+        assertEquals("Look, two chairs!", objectAnnouncement(mapOf(chair to 2), "en"))
+        assertEquals("Hmm, belum ada apa-apa. Ayo cari benda lain!", objectAnnouncement(emptyMap(), "id"))
         assertNull(CocoLabels.find("???"))
     }
 }
