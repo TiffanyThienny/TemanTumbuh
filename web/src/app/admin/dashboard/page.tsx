@@ -3,10 +3,10 @@
 import { adminApi } from "@/lib/api/admin";
 import { useApi } from "@/lib/hooks/use-api";
 import { formatDateTime, formatIDR, formatNumber } from "@/lib/format";
-import { statusMeta } from "@/lib/status";
+import { AUDIT_TARGET_LABELS, auditActionLabel, auditActionTone, statusMeta } from "@/lib/status";
 import { useMe } from "@/components/shell/app-shell";
 import { AsyncView, EmptyState } from "@/components/ui/states";
-import { Card, PageHeader, StatCard } from "@/components/ui/layout";
+import { Card, HeroBanner, SectionTitle, StatCard } from "@/components/ui/layout";
 import { LinkButton } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 
@@ -59,8 +59,8 @@ function StatusBreakdown({ title, domain, data }: { title: string; domain: "paym
                       {formatNumber(v)} <span className="text-xs text-muted">({pct}%)</span>
                     </td>
                     <td className="hidden py-2 pl-3 sm:table-cell" aria-hidden="true">
-                      <div className="h-2 rounded-full bg-surface-variant">
-                        <div className="h-2 rounded-full bg-primary" style={{ width: `${Math.max(2, Math.round((v / max) * 100))}%` }} title={`${formatNumber(v)} (${pct}%)`} />
+                      <div className="h-2.5 rounded-full bg-surface-variant">
+                        <div className="h-2.5 rounded-full bg-primary" style={{ width: `${Math.max(2, Math.round((v / max) * 100))}%` }} title={`${formatNumber(v)} (${pct}%)`} />
                       </div>
                     </td>
                   </tr>
@@ -75,33 +75,53 @@ function StatusBreakdown({ title, domain, data }: { title: string; domain: "paym
   );
 }
 
-function QueueItem({ label, value, href, action }: { label: string; value: number | null; href: string; action: string }) {
+function QueueItem({ label, value, href, action, icon }: { label: string; value: number | null; href: string; action: string; icon: string }) {
+  const waiting = value !== null && value > 0;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface p-3">
-      <div className="min-w-0">
-        <p className="text-sm text-muted">{label}</p>
-        <p className="text-2xl leading-8 font-bold tabular-nums">{value === null ? <span className="text-base font-semibold text-on-surface-variant">Data tidak tersedia</span> : formatNumber(value)}</p>
+    <div className={`flex flex-wrap items-center gap-4 rounded-xl border p-4 ${waiting ? "border-tertiary-container bg-warning-container/50" : "border-border bg-surface"}`}>
+      <span className={`flex size-11 shrink-0 items-center justify-center rounded-lg ${waiting ? "bg-tertiary-container text-on-tertiary-container" : "bg-success-container text-on-success-container"}`} aria-hidden="true">
+        <Icon name={waiting ? icon : "check"} size={22} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-on-surface-variant">{label}</p>
+        <p className="font-friendly text-2xl leading-8 font-extrabold tabular-nums">
+          {value === null ? <span className="text-base font-semibold text-on-surface-variant">Data tidak tersedia</span> : formatNumber(value)}
+        </p>
       </div>
-      <LinkButton href={href} variant="secondary" size="sm">
+      <LinkButton href={href} variant={waiting ? "primary" : "secondary"} size="sm">
         {action}
       </LinkButton>
     </div>
   );
 }
 
+const DOT: Record<"success" | "error" | "info", string> = { success: "bg-success", error: "bg-error", info: "bg-info" };
+
 export default function AdminDashboardPage() {
   const me = useMe();
   const state = useApi((s) => adminApi.dashboard(s), []);
   return (
     <>
-      <PageHeader title={`Halo, ${me?.user.name ?? "Admin"}`} description="Ringkasan platform TemanTumbuh. Semua angka berasal dari server; angka yang tidak disediakan API ditandai “Data tidak tersedia”." />
+      <HeroBanner
+        eyebrow="Panel Admin"
+        title={`Halo, ${me?.user.name ?? "Admin"}`}
+        description="Ringkasan platform TemanTumbuh. Semua angka berasal dari server; angka yang tidak disediakan API ditandai “Data tidak tersedia”."
+        actions={
+          <>
+            <LinkButton href="/admin/teachers" icon="shield">
+              Verifikasi guru
+            </LinkButton>
+            <LinkButton href="/admin/materials" icon="book" variant="secondary">
+              Review materi
+            </LinkButton>
+          </>
+        }
+      />
       <AsyncView state={state} rows={4}>
         {(d) => (
-          <div className="space-y-6">
+          <div className="space-y-8">
             <section aria-labelledby="dash-people">
-              <h2 id="dash-people" className="mb-3 text-base font-semibold">
-                Pengguna dan konten
-              </h2>
+              <SectionTitle id="dash-people">Pengguna dan konten</SectionTitle>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <StatCard icon="users" label="Akun orang tua" value={num(d.parents) === null ? null : formatNumber(d.parents)} hint="Semua akun berperan orang tua." />
                 <StatCard icon="shield" label="Akun guru" value={num(d.teachers) === null ? null : formatNumber(d.teachers)} hint="Semua akun berperan guru, termasuk yang belum terverifikasi." />
@@ -111,9 +131,7 @@ export default function AdminDashboardPage() {
             </section>
 
             <section aria-labelledby="dash-money">
-              <h2 id="dash-money" className="mb-3 text-base font-semibold">
-                Keuangan
-              </h2>
+              <SectionTitle id="dash-money">Keuangan</SectionTitle>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <StatCard
                   icon="receipt"
@@ -132,8 +150,8 @@ export default function AdminDashboardPage() {
 
             <Card title="Perlu ditinjau">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <QueueItem label="Verifikasi guru menunggu" value={num(d.pending_verifications)} href="/admin/teachers" action="Tinjau guru" />
-                <QueueItem label="Materi menunggu review" value={num(d.pending_materials)} href="/admin/materials" action="Tinjau materi" />
+                <QueueItem icon="shield" label="Verifikasi guru menunggu" value={num(d.pending_verifications)} href="/admin/teachers" action="Tinjau guru" />
+                <QueueItem icon="book" label="Materi menunggu review" value={num(d.pending_materials)} href="/admin/materials" action="Tinjau materi" />
               </div>
             </Card>
 
@@ -146,12 +164,15 @@ export default function AdminDashboardPage() {
               {d.recent_audit?.length ? (
                 <ul className="divide-y divide-border">
                   {d.recent_audit.map((a) => (
-                    <li key={a.id} className="py-2">
-                      <p className="font-semibold break-words">{a.action}</p>
-                      <p className="text-xs text-muted">
-                        {a.actor_name ?? a.actor_id ?? "Sistem"} · {formatDateTime(a.created_at)}
-                        {a.target_type ? ` · ${a.target_type}` : ""}
-                      </p>
+                    <li key={a.id} className="flex gap-3 py-3">
+                      <span className={`mt-1.5 size-2.5 shrink-0 rounded-full ${DOT[auditActionTone(a.action)]}`} aria-hidden="true" />
+                      <div className="min-w-0">
+                        <p className="font-semibold break-words">{auditActionLabel(a.action)}</p>
+                        <p className="text-xs text-muted">
+                          {a.actor_name ?? a.actor_id ?? "Sistem"} · {formatDateTime(a.created_at)}
+                          {a.target_type ? ` · ${AUDIT_TARGET_LABELS[a.target_type] ?? a.target_type}` : ""}
+                        </p>
+                      </div>
                     </li>
                   ))}
                 </ul>

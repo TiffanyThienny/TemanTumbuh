@@ -7,7 +7,7 @@ import { useApi } from "@/lib/hooks/use-api";
 import { useDebounced } from "@/lib/hooks/use-debounced";
 import type { Material } from "@/lib/api/types";
 import { formatDate, formatIDR } from "@/lib/format";
-import { MATERIAL_TYPE_LABELS, statusOptions } from "@/lib/status";
+import { MATERIAL_TYPE_LABELS, categoryWithType, statusOptions } from "@/lib/status";
 import { AsyncView, EmptyState } from "@/components/ui/states";
 import { PageHeader } from "@/components/ui/layout";
 import { Button, LinkButton } from "@/components/ui/button";
@@ -100,7 +100,7 @@ export default function AdminMaterialsPage() {
                   ),
                 },
                 { key: "g", header: "Guru", cell: (m) => m.teacher?.name ?? "–" },
-                { key: "c", header: "Kategori", cell: (m) => `${m.category?.name ?? "–"} · ${MATERIAL_TYPE_LABELS[m.material_type] ?? m.material_type}`, hideOnMobile: true },
+                { key: "c", header: "Kategori", cell: (m) => categoryWithType(m.category?.name, MATERIAL_TYPE_LABELS[m.material_type] ?? m.material_type), hideOnMobile: true },
                 { key: "p", header: "Harga", align: "right", cell: (m) => formatIDR(m.price) },
                 { key: "s", header: "Status", cell: (m) => <StatusBadge domain="material" value={m.status} /> },
                 { key: "u", header: "Diperbarui", cell: (m) => formatDate(m.updated_at), hideOnMobile: true },

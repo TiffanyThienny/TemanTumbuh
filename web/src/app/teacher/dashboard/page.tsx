@@ -5,7 +5,8 @@ import { useApi } from "@/lib/hooks/use-api";
 import { formatDateTime, formatIDR, formatNumber } from "@/lib/format";
 import { useMe } from "@/components/shell/app-shell";
 import { AsyncView, Banner, EmptyState } from "@/components/ui/states";
-import { Card, PageHeader, StatCard } from "@/components/ui/layout";
+import { Card, HeroBanner, SectionTitle, StatCard } from "@/components/ui/layout";
+import { Icon } from "@/components/ui/icon";
 import { LinkButton } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
 
@@ -22,13 +23,19 @@ export default function TeacherDashboardPage() {
 
   return (
     <>
-      <PageHeader
+      <HeroBanner
+        eyebrow="Dasbor Guru"
         title={`Halo, ${me?.user.name ?? "Guru"}`}
         description="Ringkasan materi, konsultasi, dan pendapatan kamu. Semua angka dihitung oleh server."
         actions={
-          <LinkButton href="/teacher/materials/create" icon="plus">
-            Buat Materi
-          </LinkButton>
+          <>
+            <LinkButton href="/teacher/materials/create" icon="plus">
+              Buat Materi
+            </LinkButton>
+            <LinkButton href="/teacher/schedule" icon="calendar" variant="secondary">
+              Atur Jadwal
+            </LinkButton>
+          </>
         }
       />
       {verification && verification !== "VERIFIED" ? (
@@ -49,11 +56,9 @@ export default function TeacherDashboardPage() {
       ) : null}
       <AsyncView state={state} rows={3}>
         {(d) => (
-          <div className="space-y-6">
+          <div className="space-y-8">
             <section aria-labelledby="t-dash-materials">
-              <h2 id="t-dash-materials" className="mb-3 text-base font-semibold">
-                Materi dan konsultasi
-              </h2>
+              <SectionTitle id="t-dash-materials">Materi dan konsultasi</SectionTitle>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <StatCard icon="book" label="Materi tayang" value={num(d.published_materials) === null ? null : formatNumber(d.published_materials)} hint="Disetujui admin dan tampil di marketplace." />
                 <StatCard icon="schedule" label="Menunggu review" value={num(d.pending_materials) === null ? null : formatNumber(d.pending_materials)} hint="Sedang ditinjau admin." />
@@ -61,14 +66,16 @@ export default function TeacherDashboardPage() {
               </div>
             </section>
             <section aria-labelledby="t-dash-earnings">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 id="t-dash-earnings" className="text-base font-semibold">
-                  Pendapatan
-                </h2>
-                <LinkButton href="/teacher/earnings" variant="ghost" size="sm">
-                  Lihat rincian
-                </LinkButton>
-              </div>
+              <SectionTitle
+                id="t-dash-earnings"
+                action={
+                  <LinkButton href="/teacher/earnings" variant="ghost" size="sm">
+                    Lihat rincian
+                  </LinkButton>
+                }
+              >
+                Pendapatan
+              </SectionTitle>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <StatCard
                   icon="wallet"
@@ -98,8 +105,11 @@ export default function TeacherDashboardPage() {
                   {(u) => (
                     <ul className="divide-y divide-border">
                       {u.data.map((b) => (
-                        <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                          <div className="min-w-0">
+                        <li key={b.id} className="flex items-center gap-3 py-3">
+                          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-container text-on-accent-container" aria-hidden="true">
+                            <Icon name="calendar" size={20} />
+                          </span>
+                          <div className="min-w-0 flex-1">
                             <p className="font-semibold break-words">{b.service.title}</p>
                             <p className="text-xs text-muted">
                               {b.parent.name} · {formatDateTime(b.start_at)}
@@ -118,9 +128,12 @@ export default function TeacherDashboardPage() {
                 ) : (
                   <ul className="divide-y divide-border">
                     {d.recent_activity.map((a, i) => (
-                      <li key={`${a.created_at}-${i}`} className="py-2">
-                        <p className="font-semibold break-words">{a.title}</p>
-                        <p className="text-xs text-muted">{formatDateTime(a.created_at)}</p>
+                      <li key={`${a.created_at}-${i}`} className="flex gap-3 py-3">
+                        <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+                        <div className="min-w-0">
+                          <p className="font-semibold break-words">{a.title}</p>
+                          <p className="text-xs text-muted">{formatDateTime(a.created_at)}</p>
+                        </div>
                       </li>
                     ))}
                   </ul>

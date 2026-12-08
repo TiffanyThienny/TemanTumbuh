@@ -53,6 +53,16 @@ class ChildPremiumTT030Test {
     // ---- pure rules
 
     @Test
+    fun `TT-043 add button shows Premium only in server mode without an active subscription and with a profile`() {
+        val one = listOf(view("a"))
+        assertTrue(AccountChildrenUi(serverMode = true, children = one, premium = false).addNeedsPremium)
+        assertFalse(AccountChildrenUi(serverMode = true, children = one, premium = true).addNeedsPremium)
+        assertFalse(AccountChildrenUi(serverMode = true, children = one, premium = null).addNeedsPremium)
+        assertFalse(AccountChildrenUi(serverMode = true, children = emptyList(), premium = false).addNeedsPremium)
+        assertFalse(AccountChildrenUi(demoEnabled = true, children = one, premium = false).addNeedsPremium)
+    }
+
+    @Test
     fun `TT-033 add child gate opens Premium without an active subscription, also for the first profile`() {
         assertEquals(AddChildGate.PREMIUM, addChildGate(false))
         assertEquals(AddChildGate.FORM, addChildGate(true))

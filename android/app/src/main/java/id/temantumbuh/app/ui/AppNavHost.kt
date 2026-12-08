@@ -324,7 +324,10 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
         composable(Routes.TRACING) { e -> LearnAiGate(c, backFrom(e), plans, addChild) { TracingHomeScreen(backFrom(e)) { go(Routes.tracingCategory(it.name)) } } }
         composable(Routes.TRACING_CATEGORY, listOf(navArgument("category") { type = NavType.StringType })) { e ->
             val category = TraceCategory.entries.firstOrNull { it.name == e.arguments?.getString("category") } ?: TraceCategory.LINES
-            LearnAiGate(c, backFrom(e), plans, addChild) { TracingCategoryScreen(category, backFrom(e)) { go(Routes.tracingPlay(it)) } }
+            LearnAiGate(c, backFrom(e), plans, addChild) { TracingCategoryScreen(
+                    category, backFrom(e),
+                    onOpenLevel = { next -> nav.navigate(Routes.tracingCategory(next.name)) { popUpTo(Routes.TRACING_CATEGORY) { inclusive = true } } },
+                ) { go(Routes.tracingPlay(it)) } }
         }
         composable(Routes.TRACING_PLAY, listOf(navArgument("figure") { type = NavType.StringType })) { e ->
             LearnAiGate(c, backFrom(e), plans, addChild) {

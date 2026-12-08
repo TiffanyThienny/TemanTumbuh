@@ -6,7 +6,7 @@ import { teacherApi } from "@/lib/api/teacher";
 import { useApi } from "@/lib/hooks/use-api";
 import type { Material } from "@/lib/api/types";
 import { formatDate, formatIDR, formatNumber } from "@/lib/format";
-import { MATERIAL_TYPE_LABELS, statusOptions } from "@/lib/status";
+import { MATERIAL_TYPE_LABELS, categoryWithType, statusOptions } from "@/lib/status";
 import { AsyncView, EmptyState } from "@/components/ui/states";
 import { PageHeader } from "@/components/ui/layout";
 import { Button, LinkButton } from "@/components/ui/button";
@@ -112,7 +112,7 @@ export default function TeacherMaterialsPage() {
                     </div>
                   ),
                 },
-                { key: "cat", header: "Kategori", cell: (m) => `${m.category?.name ?? "–"} · ${MATERIAL_TYPE_LABELS[m.material_type] ?? m.material_type}`, hideOnMobile: true },
+                { key: "cat", header: "Kategori", cell: (m) => categoryWithType(m.category?.name, MATERIAL_TYPE_LABELS[m.material_type] ?? m.material_type), hideOnMobile: true },
                 { key: "price", header: "Harga", align: "right", cell: (m) => formatIDR(m.price) },
                 { key: "status", header: "Status", cell: (m) => <StatusBadge domain="material" value={m.status} /> },
                 { key: "sales", header: "Penjualan", align: "right", cell: (m) => formatNumber(m.sales_count) },

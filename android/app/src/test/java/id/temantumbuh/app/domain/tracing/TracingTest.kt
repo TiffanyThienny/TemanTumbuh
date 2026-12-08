@@ -11,8 +11,9 @@ class TracingTest {
     @Test
     fun everyFigureIsInsideTheSquareAndHasUniqueId() {
         val all = Figures.ALL
-        assertEquals(6 + 5 + 10 + 26 + 6, all.size)
-        assertEquals(6, Figures.PICTURES.size)
+        assertEquals(10 + 10 + 10 + 26 + 10, all.size)
+        // TT-043: every level has at least 10 drawings.
+        TraceCategory.entries.forEach { c -> assertTrue(c.name, Figures.of(c).size >= 10) }
         assertEquals(all.size, all.map { it.id }.toSet().size)
         all.forEach { f ->
             f.strokes.flatten().forEach { p -> assertTrue("${f.id} $p", p.x in 0.05f..0.95f && p.y in 0.05f..0.95f) }

@@ -150,3 +150,57 @@ export const REPORT_TARGET_LABELS: Record<string, string> = {
   USER: "Pengguna",
   SIMULATION: "Simulasi",
 };
+
+// ---------------------------------------------------------------- audit action labels (TT-044)
+
+const AUDIT_OVERRIDES: Record<string, string> = {
+  AI_TRIAL_STARTED: "Uji coba AI 3 hari dimulai",
+  BROADCAST_SENT: "Pengumuman dikirim",
+  PAYOUT_PROCESSED_SIMULATED: "Pencairan diproses (simulasi)",
+  ORDER_RECONCILED: "Status pesanan dicocokkan",
+  MATERIAL_FEATURED: "Materi dijadikan unggulan",
+};
+
+const AUDIT_WORDS: Record<string, string> = {
+  TEACHER: "Guru", MATERIAL: "Materi", USER: "Pengguna", PAYOUT: "Pencairan", BOOKING: "Konsultasi",
+  CATEGORY: "Kategori", PLAN: "Paket langganan", REFUND: "Refund", REPORT: "Laporan", SERVICE: "Layanan",
+  SETTINGS: "Pengaturan", ORDER: "Pesanan", LEARNING: "Konten", CONTENT: "belajar", SIM: "Label", LABEL: "simulasi",
+  ADMIN: "", APPROVED: "disetujui", REJECTED: "ditolak", VERIFIED: "diverifikasi", UNPUBLISHED: "diturunkan",
+  REPUBLISHED: "ditayangkan lagi", CREATED: "dibuat", UPDATED: "diperbarui", DELETED: "dihapus",
+  PROCESSED: "diproses", SIMULATED: "(simulasi)", CANCELLED: "dibatalkan", SUSPENDED: "ditangguhkan",
+  UNSUSPENDED: "diaktifkan lagi", ACTIVATED: "diaktifkan", RESOLVED: "diselesaikan", DISMISSED: "diabaikan",
+  COMPLETED: "selesai", REQUESTED: "diajukan", FEATURED: "dijadikan unggulan", UNFEATURED: "bukan unggulan lagi",
+  RESET: "direset", SENT: "dikirim", PAID: "dibayar", STARTED: "dimulai",
+};
+
+/** Readable Indonesian label for an audit action code ("TEACHER_VERIFIED" → "Guru diverifikasi"). */
+export function auditActionLabel(code: string | null | undefined): string {
+  if (!code) return "Aktivitas";
+  const c = code.trim().toUpperCase();
+  if (AUDIT_OVERRIDES[c]) return AUDIT_OVERRIDES[c];
+  const words = c.split("_").filter(Boolean).map((w) => (w in AUDIT_WORDS ? AUDIT_WORDS[w] : w.toLowerCase()));
+  const text = words.filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : code;
+}
+
+/** Tone of an audit action for the activity list dot (never the only signal: the label says it too). */
+export function auditActionTone(code: string | null | undefined): "success" | "error" | "info" {
+  const c = (code ?? "").toUpperCase();
+  if (/(APPROVED|VERIFIED|REPUBLISHED|ACTIVATED|RESOLVED|COMPLETED|PAID)$/.test(c)) return "success";
+  if (/(REJECTED|DELETED|SUSPENDED|UNPUBLISHED|CANCELLED)$/.test(c)) return "error";
+  return "info";
+}
+
+export const AUDIT_TARGET_LABELS: Record<string, string> = {
+  TEACHER: "Guru", USER: "Pengguna", MATERIAL: "Materi", PAYOUT: "Pencairan", ORDER: "Pesanan", BOOKING: "Konsultasi",
+  CATEGORY: "Kategori", PLAN: "Paket", REFUND: "Refund", REPORT: "Laporan", SERVICE: "Layanan", SETTINGS: "Pengaturan",
+};
+
+/** "Lembar Kerja · Lembar Kerja" → "Lembar Kerja": the type is added only when it says something new. */
+export function categoryWithType(category: string | null | undefined, typeLabel: string | null | undefined): string {
+  const a = (category ?? "").trim();
+  const b = (typeLabel ?? "").trim();
+  if (!a) return b || "–";
+  if (!b || a.toLowerCase() === b.toLowerCase()) return a;
+  return `${a} · ${b}`;
+}

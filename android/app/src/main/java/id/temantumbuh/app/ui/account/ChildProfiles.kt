@@ -221,7 +221,12 @@ data class AccountChildrenUi(
     val resetting: Boolean = false,
     val message: UiText? = null,
     val messageIsError: Boolean = false,
+    /** Server mode: the server reports an ACTIVE subscription; null = unknown (not read or the read failed). */
+    val premium: Boolean? = null,
 ) {
+    /** TT-043: a further profile needs Premium (server mode, one free profile, ADR 0018); shown on "+ Tambah". */
+    val addNeedsPremium: Boolean get() = serverMode && premium == false && children.isNotEmpty()
+
     /** Profiles can be shown and edited (local demo store or server). */
     val available: Boolean get() = demoEnabled || serverMode
     val selected: ChildProfileView? get() = children.firstOrNull { it.profile.id == selectedId }
@@ -251,7 +256,9 @@ class AccountChildrenViewModel(private val port: ChildProfilePort) : ViewModel()
         port.load().fold(
             onSuccess = { list ->
                 val sel = port.selectedId()
-                _state.update { it.copy(loading = false, error = null, children = list, selectedId = sel) }
+                // Display only: the server still decides on create (402 CHILD_LIMIT_REACHED).
+                val premium = if (port.serverMode) port.subscriptionActive().getOrNull() else null
+                _state.update { it.copy(loading = false, error = null, children = list, selectedId = sel, premium = premium) }
             },
             onFailure = { e ->
                 _state.update { it.copy(loading = false, error = e.userMessage, offline = e is AppError.Offline) }

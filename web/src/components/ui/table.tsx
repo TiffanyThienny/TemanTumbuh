@@ -33,9 +33,9 @@ export function DataTable<T>({
 }) {
   const stack = layout === "stack";
   return (
-    <div className="min-w-0 rounded-lg bg-surface shadow-1">
+    <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface shadow-1">
       <div
-        className={`${stack ? "hidden md:block" : "block"} overflow-x-auto rounded-lg`}
+        className={`${stack ? "hidden md:block" : "block"} overflow-x-auto`}
         // Keyboard users can scroll the region; screen readers get its name.
         tabIndex={0}
         role="region"
@@ -49,7 +49,7 @@ export function DataTable<T>({
                 <th
                   key={c.key}
                   scope="col"
-                  className={`sticky top-0 bg-surface-variant px-4 py-3 text-sm font-semibold whitespace-nowrap text-on-surface-variant ${
+                  className={`sticky top-0 border-b border-border bg-surface-variant px-4 py-3 text-xs font-bold tracking-wide whitespace-nowrap text-on-surface-variant uppercase ${
                     c.align === "right" ? "text-right" : "text-left"
                   }`}
                 >
@@ -60,7 +60,7 @@ export function DataTable<T>({
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={rowKey(r)} className="border-t border-border transition-colors duration-(--tt-motion-fast) hover:bg-surface-variant/50">
+              <tr key={rowKey(r)} className="border-t border-border transition-colors duration-(--tt-motion-fast) first:border-t-0 hover:bg-surface-variant/60">
                 {columns.map((c) => (
                   <td key={c.key} className={`h-[52px] px-4 py-2 align-middle ${c.align === "right" ? "text-right whitespace-nowrap tabular-nums" : ""}`}>
                     {c.cell(r)}

@@ -5,10 +5,10 @@ import { Icon } from "./icon";
 
 export function PageHeader({ title, description, actions, badge }: { title: string; description?: ReactNode; actions?: ReactNode; badge?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl leading-8 font-bold break-words">{title}</h1>
+          <h1 className="font-friendly text-[28px] leading-9 font-extrabold break-words">{title}</h1>
           {badge}
         </div>
         {description ? <div className="mt-1 max-w-[72ch] text-muted">{description}</div> : null}
@@ -37,12 +37,12 @@ export function Card({
       ? "bg-secondary-container text-on-secondary-container border border-border"
       : variant === "highlight"
         ? "bg-primary-container text-on-primary-container border border-border"
-        : "bg-surface shadow-1";
+        : "bg-surface border border-border shadow-1";
   return (
-    <section className={`min-w-0 rounded-lg p-4 ${tone} ${className ?? ""}`}>
+    <section className={`min-w-0 rounded-xl p-5 ${tone} ${className ?? ""}`}>
       {title || actions ? (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          {title ? <h2 className="text-base font-semibold">{title}</h2> : <span />}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          {title ? <h2 className="font-friendly text-lg leading-7 font-bold">{title}</h2> : <span />}
           {actions}
         </div>
       ) : null}
@@ -52,6 +52,30 @@ export function Card({
 }
 
 export const STAT_UNAVAILABLE = "Data tidak tersedia";
+
+export type StatTone = "primary" | "mustard" | "terracotta" | "info" | "sage";
+
+const STAT_TONES: Record<StatTone, string> = {
+  primary: "bg-primary-container text-on-primary-container",
+  mustard: "bg-tertiary-container text-on-tertiary-container",
+  terracotta: "bg-accent-container text-on-accent-container",
+  info: "bg-info-container text-on-info-container",
+  sage: "bg-secondary-container text-on-secondary-container",
+};
+
+/** Default tone per icon, so a row of cards is never one flat colour (TT-044). */
+const ICON_TONES: Record<string, StatTone> = {
+  book: "primary",
+  users: "primary",
+  user: "primary",
+  schedule: "mustard",
+  wallet: "mustard",
+  calendar: "terracotta",
+  receipt: "terracotta",
+  chart: "info",
+  card: "info",
+  shield: "sage",
+};
 
 /**
  * Statistic card (design-system: displaySmall number). When `value` is null/undefined/"" the card
@@ -63,6 +87,7 @@ export function StatCard({
   hint,
   icon,
   unavailableReason,
+  tone,
 }: {
   label: string;
   value: ReactNode | null | undefined;
@@ -70,21 +95,24 @@ export function StatCard({
   icon?: string;
   /** Optional explanation shown when the value is missing. */
   unavailableReason?: string;
+  /** Icon tile colour; defaults by icon. */
+  tone?: StatTone;
 }) {
   const missing = value === null || value === undefined || value === "";
+  const t = STAT_TONES[tone ?? (icon ? ICON_TONES[icon] : undefined) ?? "primary"];
   return (
-    <div className="flex min-w-0 flex-col rounded-lg bg-surface p-4 shadow-1">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-sm text-muted">{label}</p>
+    <div className="flex min-w-0 flex-col rounded-xl border border-border bg-surface p-5 shadow-1 transition-shadow duration-(--tt-motion-base) hover:shadow-2">
+      <div className="flex items-center gap-3">
         {icon ? (
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-tertiary-container text-on-tertiary-container" aria-hidden="true">
-            <Icon name={icon} size={20} />
+          <span className={`flex size-11 shrink-0 items-center justify-center rounded-lg ${t}`} aria-hidden="true">
+            <Icon name={icon} size={22} />
           </span>
         ) : null}
+        <p className="min-w-0 text-sm font-semibold text-on-surface-variant">{label}</p>
       </div>
       {missing ? (
         <>
-          <p className="mt-1 flex items-center gap-1.5 text-base font-semibold text-on-surface-variant">
+          <p className="mt-4 flex items-center gap-1.5 text-base font-semibold text-on-surface-variant">
             <Icon name="info" size={20} />
             {STAT_UNAVAILABLE}
           </p>
@@ -92,10 +120,61 @@ export function StatCard({
         </>
       ) : (
         <>
-          <p className="mt-1 text-[28px] leading-9 font-bold break-words tabular-nums sm:text-4xl sm:leading-[44px]">{value}</p>
+          <p className="mt-4 font-friendly text-[30px] leading-9 font-extrabold break-words tabular-nums sm:text-4xl sm:leading-[44px]">{value}</p>
           {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Welcome banner at the top of a dashboard (TT-044, revised): a light cream card with soft mustard,
+ * terracotta and sage shapes (decorative, wide screens only); text in Warm Cocoa.
+ */
+export function HeroBanner({
+  eyebrow,
+  title,
+  description,
+  actions,
+  aside,
+}: {
+  eyebrow?: ReactNode;
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  /** Optional content on the right (e.g. a short summary). */
+  aside?: ReactNode;
+}) {
+  return (
+    <section className="relative mb-8 overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-1 sm:p-8">
+      <svg className="pointer-events-none absolute top-0 right-0 hidden h-full w-[360px] lg:block" viewBox="0 0 360 220" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+        <circle cx="300" cy="40" r="70" className="fill-tertiary-container" opacity="0.7" />
+        <circle cx="190" cy="150" r="20" className="fill-accent-decor" opacity="0.55" />
+        <circle cx="330" cy="190" r="46" className="fill-secondary-container" />
+        <circle cx="240" cy="70" r="8" className="fill-accent-decor" opacity="0.7" />
+      </svg>
+      <div className="relative flex flex-wrap items-end justify-between gap-6">
+        <div className="max-w-2xl min-w-0 lg:pr-48">
+          {eyebrow ? <p className="mb-1 text-sm font-bold tracking-wide text-accent uppercase">{eyebrow}</p> : null}
+          <h1 className="font-friendly text-3xl leading-10 font-extrabold break-words sm:text-[34px]">{title}</h1>
+          {description ? <div className="mt-2 text-[15px] leading-6 text-on-surface-variant">{description}</div> : null}
+          {actions ? <div className="mt-5 flex flex-wrap gap-2">{actions}</div> : null}
+        </div>
+        {aside ? <div className="relative min-w-0">{aside}</div> : null}
+      </div>
+    </section>
+  );
+}
+
+/** Section heading inside a page (h2) with an optional action on the right. */
+export function SectionTitle({ id, children, action }: { id?: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h2 id={id} className="font-friendly text-lg leading-7 font-bold">
+        {children}
+      </h2>
+      {action}
     </div>
   );
 }

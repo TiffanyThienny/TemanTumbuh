@@ -127,24 +127,6 @@ internal fun categoryName(c: TraceCategory): Int = when (c) {
     TraceCategory.PICTURES -> R.string.tracing_cat_pictures
 }
 
-@StringRes
-private fun categoryMeta(c: TraceCategory): Int = when (c) {
-    TraceCategory.LINES -> R.string.tracing_cat_lines_meta
-    TraceCategory.SHAPES -> R.string.tracing_cat_shapes_meta
-    TraceCategory.NUMBERS -> R.string.tracing_cat_numbers_meta
-    TraceCategory.LETTERS -> R.string.tracing_cat_letters_meta
-    TraceCategory.PICTURES -> R.string.tracing_cat_pictures_meta
-}
-
-@StringRes
-private fun levelDesc(n: Int): Int = when (n) {
-    1 -> R.string.tracing_level_desc_1
-    2 -> R.string.tracing_level_desc_2
-    3 -> R.string.tracing_level_desc_3
-    4 -> R.string.tracing_level_desc_4
-    else -> R.string.tracing_level_desc_5
-}
-
 /** Each level has its own Warm Nature container colour (theme tokens only). */
 private class LevelLook(val container: Color, val onContainer: Color)
 
@@ -184,6 +166,19 @@ internal fun figureName(f: Figure): String = when (f.category) {
             "pic_fish" -> R.string.fig_pic_fish
             "pic_apple" -> R.string.fig_pic_apple
             "pic_flower" -> R.string.fig_pic_flower
+            "line_diagonal_up" -> R.string.fig_line_diagonal_up
+            "line_steps" -> R.string.fig_line_steps
+            "line_hills" -> R.string.fig_line_hills
+            "line_lightning" -> R.string.fig_line_lightning
+            "shape_rectangle" -> R.string.fig_shape_rectangle
+            "shape_oval" -> R.string.fig_shape_oval
+            "shape_diamond" -> R.string.fig_shape_diamond
+            "shape_semicircle" -> R.string.fig_shape_semicircle
+            "shape_pentagon" -> R.string.fig_shape_pentagon
+            "pic_tree" -> R.string.fig_pic_tree
+            "pic_balloon" -> R.string.fig_pic_balloon
+            "pic_icecream" -> R.string.fig_pic_icecream
+            "pic_kite" -> R.string.fig_pic_kite
             else -> R.string.fig_pic_boat
         },
     )
@@ -191,33 +186,49 @@ internal fun figureName(f: Figure): String = when (f.category) {
 
 // ================================================================ level map
 
+/** How far a level is: drawings tried at least once, stars, and whether every drawing has been done. */
+private class LevelStatus(val tried: Int, val total: Int, val stars: Int, val maxStars: Int) {
+    val done: Boolean get() = tried >= total
+}
+
+private fun levelStatus(progress: TracingProgress, level: TraceLevel): LevelStatus {
+    val figures = Figures.of(level.category)
+    val best = figures.map { progress.bestStars(it.id) }
+    return LevelStatus(best.count { it > 0 }, figures.size, best.sum(), figures.size * 3)
+}
+
 @Composable
 fun TracingHomeScreen(onBack: () -> Unit, onOpen: (TraceCategory) -> Unit) {
     val context = LocalContext.current
     val progress = remember(context) { TracingProgress.get(context) }
     val version by progress.version.collectAsStateWithLifecycle()
+    val statuses = remember(version) { TraceLevel.ALL.associateWith { levelStatus(progress, it) } }
+    val unlocked = remember(version) { TraceLevel.ALL.associateWith { progress.isUnlocked(it.number) } }
+    // The level to continue: the first open level that is not done yet.
+    val current = TraceLevel.ALL.firstOrNull { unlocked[it] == true && statuses[it]?.done == false }
+    val totalStars = statuses.values.sumOf { it.stars }
+    val maxStars = statuses.values.sumOf { it.maxStars }
     Column(Modifier.fillMaxSize()) {
         TtTopBar(stringResource(R.string.tracing_title), onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ContentWidth {
                 Column(Modifier.fillMaxWidth().padding(TtSpacing.learningScreen), verticalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
-                    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(TtSpacing.s4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s4)) {
-                            Box(Modifier.size(72.dp).background(MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
-                                FigurePreview(Figures.byId("shape_star")!!, Modifier.size(52.dp), TtIllustration.ochre)
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-                                Text(stringResource(R.string.tracing_map_hello), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Text(stringResource(R.string.tracing_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                            Text(stringResource(R.string.tracing_map_hello), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                            Text(stringResource(R.string.tracing_map_sub), style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText)
                         }
+                        StarCount(totalStars, maxStars)
                     }
+                    if (current != null) {
+                        ContinueCard(current, statuses.getValue(current)) { onOpen(current.category) }
+                    }
+                    Text(stringResource(R.string.tracing_all_levels), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = TtSpacing.s2).semantics { heading() })
                     TraceLevel.ALL.forEach { level ->
-                        val unlocked = remember(version) { progress.isUnlocked(level.number) }
-                        val stars = remember(version) { progress.starsInLevel(level.number) }
                         val prevStars = remember(version) { if (level.number > 1) progress.starsInLevel(level.number - 1) else 0 }
-                        LevelCard(level, unlocked, stars, prevStars) { onOpen(level.category) }
+                        LevelRow(level, unlocked[level] == true, statuses.getValue(level), prevStars, isCurrent = level == current) { onOpen(level.category) }
                     }
+                    Spacer(Modifier.height(TtSpacing.s2))
                     TtBanner(stringResource(R.string.tracing_parent_note), BadgeTone.INFO)
                     val all = remember(version) { progress.allUnlocked() }
                     TtSwitchRow(stringResource(R.string.tracing_unlock_all), all, { progress.setAllUnlocked(it) }, description = stringResource(R.string.tracing_unlock_all_desc))
@@ -228,56 +239,106 @@ fun TracingHomeScreen(onBack: () -> Unit, onOpen: (TraceCategory) -> Unit) {
 }
 
 @Composable
-private fun LevelCard(level: TraceLevel, unlocked: Boolean, stars: Int, prevStars: Int, onClick: () -> Unit) {
+private fun StarCount(stars: Int, max: Int) {
+    val cd = stringResource(R.string.tracing_stars_progress, stars, max)
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = cd }) {
+        Row(Modifier.padding(horizontal = TtSpacing.s3, vertical = TtSpacing.s2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+            Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
+            Text("$stars", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
+        }
+    }
+}
+
+/** The one level to continue, big and in the level colour. */
+@Composable
+private fun ContinueCard(level: TraceLevel, st: LevelStatus, onClick: () -> Unit) {
     val look = levelLook(level.number)
     val figures = Figures.of(level.category)
-    val maxStars = figures.size * 3
-    val title = stringResource(categoryName(level.category))
-    val levelLabel = stringResource(R.string.tracing_level_n, level.number)
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = look.container, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+                Box(Modifier.size(72.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large), contentAlignment = Alignment.Center) {
+                    FigurePreview(figures[st.tried.coerceAtMost(figures.lastIndex)], Modifier.size(48.dp), look.onContainer)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.tracing_continue_label), style = MaterialTheme.typography.labelLarge, color = look.onContainer)
+                    Text(
+                        stringResource(R.string.tracing_level_title_n, level.number, stringResource(categoryName(level.category))),
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = look.onContainer,
+                    )
+                    Text(stringResource(R.string.tracing_tried_progress, st.tried, st.total), style = MaterialTheme.typography.bodyMedium, color = look.onContainer)
+                }
+            }
+            ThinProgress(st.tried.toFloat() / st.total, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surface)
+            TtPrimaryButton(stringResource(R.string.tracing_continue), onClick, Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.PlayArrow)
+        }
+    }
+}
+
+/** One calm row per level: a coloured picture tile, the name, progress, and a done tick or a lock. */
+@Composable
+private fun LevelRow(level: TraceLevel, unlocked: Boolean, st: LevelStatus, prevStars: Int, isCurrent: Boolean, onClick: () -> Unit) {
+    val look = levelLook(level.number)
+    val figures = Figures.of(level.category)
+    val cs = MaterialTheme.colorScheme
+    val muted = TtTheme.colors.mutedText
     Surface(
         onClick = onClick,
         enabled = unlocked,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = if (unlocked) look.container else MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.large,
+        color = cs.surface,
+        border = BorderStroke(if (isCurrent) 2.dp else 1.dp, if (isCurrent) cs.primary else cs.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(TtSpacing.s4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
-            Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
-                if (unlocked) Text("${level.number}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                else Icon(Icons.Filled.Lock, contentDescription = null, tint = TtTheme.colors.mutedText)
+        Row(Modifier.padding(TtSpacing.s3), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+            Box(
+                Modifier.size(60.dp).background(if (unlocked) look.container else cs.surfaceVariant, MaterialTheme.shapes.medium),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (unlocked) FigurePreview(figures[figures.size / 2], Modifier.size(38.dp), look.onContainer)
+                else Icon(Icons.Filled.Lock, contentDescription = null, tint = muted)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-                val fg = if (unlocked) look.onContainer else TtTheme.colors.mutedText
-                Text(levelLabel.uppercase(AppLocale.locale), style = MaterialTheme.typography.labelMedium, color = fg)
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = fg)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.tracing_level_n, level.number).uppercase(AppLocale.locale), style = MaterialTheme.typography.labelSmall, color = muted)
+                Text(stringResource(categoryName(level.category)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = if (unlocked) cs.onSurface else muted)
                 if (unlocked) {
-                    Text(stringResource(categoryMeta(level.category)), style = MaterialTheme.typography.bodySmall, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-                        Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
-                        Text(stringResource(R.string.tracing_stars_progress, stars, maxStars), style = MaterialTheme.typography.labelLarge, color = fg)
-                    }
-                    LinearProgressIndicator(
-                        progress = { stars.toFloat() / maxStars },
-                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).clearAndSetSemantics { },
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surface,
-                    )
+                    Text(stringResource(R.string.tracing_tried_progress, st.tried, st.total), style = MaterialTheme.typography.bodySmall, color = muted)
+                    ThinProgress(st.tried.toFloat() / st.total, if (st.done) TtTheme.colors.success else cs.primary, cs.surfaceVariant)
                 } else {
                     Text(
                         stringResource(R.string.tracing_locked, TraceLevel.STARS_TO_UNLOCK - prevStars.coerceAtMost(TraceLevel.STARS_TO_UNLOCK), level.number - 1),
-                        style = MaterialTheme.typography.bodySmall, color = fg,
+                        style = MaterialTheme.typography.bodySmall, color = muted,
                     )
                 }
             }
-            if (unlocked) FigurePreview(figures[figures.size / 2], Modifier.size(52.dp), look.onContainer)
+            if (unlocked && st.done) DoneBadge()
         }
     }
+}
+
+@Composable
+private fun DoneBadge() {
+    Surface(shape = CircleShape, color = TtTheme.colors.successContainer) {
+        Row(Modifier.padding(horizontal = TtSpacing.s2, vertical = TtSpacing.s1), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(Icons.Filled.Check, contentDescription = null, tint = TtTheme.colors.onSuccessContainer, modifier = Modifier.size(16.dp))
+            Text(stringResource(R.string.tracing_done_badge), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = TtTheme.colors.onSuccessContainer)
+        }
+    }
+}
+
+@Composable
+private fun ThinProgress(value: Float, color: Color, track: Color) {
+    LinearProgressIndicator(
+        progress = { value.coerceIn(0f, 1f) },
+        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).clearAndSetSemantics { },
+        color = color, trackColor = track, drawStopIndicator = {},
+    )
 }
 
 // ================================================================ level: drawings
 
 @Composable
-fun TracingCategoryScreen(category: TraceCategory, onBack: () -> Unit, onTrace: (String) -> Unit) {
+fun TracingCategoryScreen(category: TraceCategory, onBack: () -> Unit, onOpenLevel: (TraceCategory) -> Unit = {}, onTrace: (String) -> Unit) {
     val context = LocalContext.current
     val progress = remember(context) { TracingProgress.get(context) }
     val version by progress.version.collectAsStateWithLifecycle()
@@ -285,27 +346,36 @@ fun TracingCategoryScreen(category: TraceCategory, onBack: () -> Unit, onTrace: 
     val look = levelLook(level.number)
     val figures = Figures.of(category)
     val best = remember(version) { figures.associate { it.id to progress.bestStars(it.id) } }
-    val stars = best.values.sum()
-    val mastered = best.values.count { it >= 3 }
-    // The suggested drawing: the first one without 3 stars yet (or the first one when all are mastered).
-    val next = figures.firstOrNull { (best[it.id] ?: 0) < 3 }
-    val tileLooks = (1..5).map { levelLook(it) }
+    val st = remember(version) { levelStatus(progress, level) }
+    // Next drawing: the first one not tried yet. When every drawing is tried the level is done (no restart).
+    val next = figures.firstOrNull { (best[it.id] ?: 0) == 0 }
+    val nextLevel = if (level.number < TraceLevel.MAX) TraceLevel.of(level.number + 1) else null
+    val nextOpen = remember(version) { nextLevel != null && progress.isUnlocked(nextLevel.number) }
     Column(Modifier.fillMaxSize()) {
         TtTopBar(stringResource(R.string.tracing_level_title_n, level.number, stringResource(categoryName(category))), onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ContentWidth {
                 Column(Modifier.fillMaxWidth().padding(TtSpacing.learningScreen), verticalArrangement = Arrangement.spacedBy(TtSpacing.s4)) {
-                    LevelHero(level, look, next ?: figures.first(), allDone = next == null, stars = stars, maxStars = figures.size * 3, mastered = mastered, total = figures.size) {
-                        onTrace((next ?: figures.first()).id)
+                    Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.tracing_tried_progress, st.tried, st.total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            StarCount(st.stars, st.maxStars)
+                        }
+                        ThinProgress(st.tried.toFloat() / st.total, if (st.done) TtTheme.colors.success else MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surfaceVariant)
+                    }
+                    if (next != null) {
+                        NextCard(next, look) { onTrace(next.id) }
+                    } else {
+                        LevelDoneCard(level, st, nextLevel?.takeIf { nextOpen }, onBack, onOpenLevel)
                     }
                     Text(stringResource(R.string.tracing_pick), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val columns = (maxWidth / 112.dp).toInt().coerceIn(2, 6)
-                        Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
-                            figures.withIndex().chunked(columns).forEach { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
-                                    row.forEach { (i, f) ->
-                                        FigureTile(f, best[f.id] ?: 0, tileLooks[i % tileLooks.size], suggested = f == next, modifier = Modifier.weight(1f)) { onTrace(f.id) }
+                        val columns = (maxWidth / 104.dp).toInt().coerceIn(3, 6)
+                        Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                            figures.chunked(columns).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                                    row.forEach { f ->
+                                        FigureTile(f, best[f.id] ?: 0, look, suggested = f == next, modifier = Modifier.weight(1f)) { onTrace(f.id) }
                                     }
                                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
@@ -318,46 +388,46 @@ fun TracingCategoryScreen(category: TraceCategory, onBack: () -> Unit, onTrace: 
     }
 }
 
-/** Level header: the suggested drawing big, how far the child is, and one big start button. */
+/** The next drawing to try: one picture, its name and one start button. */
 @Composable
-private fun LevelHero(level: TraceLevel, look: LevelLook, next: Figure, allDone: Boolean, stars: Int, maxStars: Int, mastered: Int, total: Int, onStart: () -> Unit) {
-    val nextName = figureName(next)
+private fun NextCard(next: Figure, look: LevelLook, onStart: () -> Unit) {
+    val name = figureName(next)
     Surface(shape = MaterialTheme.shapes.extraLarge, color = look.container, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s4)) {
-                Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(96.dp).background(MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
-                        FigurePreview(next, Modifier.size(64.dp), look.onContainer)
-                    }
-                    Canvas(Modifier.matchParentSize().clearAndSetSemantics { }) {
-                        drawSparkle(Offset(size.width * 0.9f, size.height * 0.14f), size.width * 0.09f, TtIllustration.ochre)
-                        drawSparkle(Offset(size.width * 0.1f, size.height * 0.84f), size.width * 0.06f, TtIllustration.terracotta)
-                    }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-                    Pill(stringResource(R.string.tracing_level_n, level.number), MaterialTheme.colorScheme.surface, look.onContainer)
-                    Text(
-                        stringResource(if (allDone) R.string.tracing_all_done_title else R.string.tracing_next_up, nextName),
-                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = look.onContainer,
-                    )
-                    Text(stringResource(levelDesc(level.number)), style = MaterialTheme.typography.bodyMedium, color = look.onContainer)
-                }
+        Row(Modifier.padding(TtSpacing.s4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s4)) {
+            Box(Modifier.size(88.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large), contentAlignment = Alignment.Center) {
+                FigurePreview(next, Modifier.size(60.dp), look.onContainer)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-                Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(22.dp))
-                LinearProgressIndicator(
-                    progress = { stars.toFloat() / maxStars },
-                    modifier = Modifier.weight(1f).height(10.dp).clip(CircleShape).clearAndSetSemantics { },
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surface,
-                )
-                Text(stringResource(R.string.tracing_stars_progress, stars, maxStars), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = look.onContainer)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                Text(stringResource(R.string.tracing_next_label), style = MaterialTheme.typography.labelLarge, color = look.onContainer)
+                Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = look.onContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TtPrimaryButton(stringResource(R.string.tracing_start), onStart, Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.PlayArrow)
             }
-            Text(stringResource(R.string.tracing_mastered, mastered, total), style = MaterialTheme.typography.bodySmall, color = look.onContainer)
-            TtPrimaryButton(
-                stringResource(if (allDone) R.string.tracing_play_again else R.string.tracing_start_named, nextName),
-                onStart, Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.PlayArrow,
+        }
+    }
+}
+
+/** Every drawing of the level was traced: say so, and point to the next level instead of starting over. */
+@Composable
+private fun LevelDoneCard(level: TraceLevel, st: LevelStatus, nextLevel: TraceLevel?, onBack: () -> Unit, onOpenLevel: (TraceCategory) -> Unit) {
+    val c = TtTheme.colors
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = c.successContainer, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+        Column(Modifier.padding(TtSpacing.s4), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+            Box(Modifier.size(56.dp).background(c.success, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Check, contentDescription = null, tint = c.onSuccess, modifier = Modifier.size(34.dp))
+            }
+            Text(stringResource(R.string.tracing_level_done_title, level.number), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = c.onSuccessContainer, textAlign = TextAlign.Center)
+            Text(
+                stringResource(if (st.stars >= st.maxStars) R.string.tracing_level_done_full else R.string.tracing_level_done_body, st.total),
+                style = MaterialTheme.typography.bodyMedium, color = c.onSuccessContainer, textAlign = TextAlign.Center,
             )
+            if (nextLevel != null) {
+                TtPrimaryButton(
+                    stringResource(R.string.tracing_go_level, nextLevel.number), { onOpenLevel(nextLevel.category) },
+                    Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.PlayArrow,
+                )
+            } else {
+                TtPrimaryButton(stringResource(R.string.tracing_back_to_levels), onBack, Modifier.fillMaxWidth())
+            }
         }
     }
 }
@@ -366,34 +436,23 @@ private fun LevelHero(level: TraceLevel, look: LevelLook, next: Figure, allDone:
 private fun FigureTile(f: Figure, stars: Int, look: LevelLook, suggested: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val name = figureName(f)
     val label = stringResource(if (suggested) R.string.tracing_tile_next_cd else R.string.tracing_tile_cd, name, stars)
-    val done = stars >= 3
+    val cs = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(if (suggested) 3.dp else 1.dp, if (suggested) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = if (suggested) 4.dp else 1.dp,
+        color = cs.surface,
+        border = BorderStroke(if (suggested) 2.dp else 1.dp, if (suggested) cs.primary else cs.outlineVariant),
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = label },
     ) {
         Column(Modifier.padding(TtSpacing.s2), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-            Box(Modifier.fillMaxWidth().aspectRatio(1f).background(look.container, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
-                FigurePreview(f, Modifier.fillMaxSize().padding(TtSpacing.s3), look.onContainer)
-                if (done) {
-                    Box(
-                        Modifier.align(Alignment.TopEnd).padding(TtSpacing.s1).size(26.dp).background(TtTheme.colors.success, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.Check, contentDescription = null, tint = TtTheme.colors.onSuccess, modifier = Modifier.size(18.dp)) }
-                } else if (suggested) {
-                    Text(
-                        stringResource(R.string.tracing_try_this),
-                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.align(Alignment.TopStart).padding(TtSpacing.s1)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape).padding(horizontal = TtSpacing.s2, vertical = 2.dp),
-                    )
-                }
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(1f).background(if (stars > 0) look.container else cs.surfaceVariant.copy(alpha = 0.5f), MaterialTheme.shapes.medium),
+                contentAlignment = Alignment.Center,
+            ) {
+                FigurePreview(f, Modifier.fillMaxSize().padding(TtSpacing.s4), if (stars > 0) look.onContainer else TtTheme.colors.mutedText)
             }
-            Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            Row { repeat(3) { i -> Icon(Icons.Filled.Star, null, Modifier.size(18.dp), tint = if (i < stars) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant) } }
+            Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Row { repeat(3) { i -> Icon(Icons.Filled.Star, null, Modifier.size(14.dp), tint = if (i < stars) cs.tertiary else cs.outlineVariant) } }
         }
     }
 }
@@ -541,8 +600,10 @@ fun TracingPlayScreen(figureId: String, onBack: () -> Unit, onNext: (String) -> 
                             )
                         }
                         TraceReport(s, seconds)
-                        val next = list[(list.indexOf(figure) + 1) % list.size]
-                        TtPrimaryButton(stringResource(R.string.tracing_next_named, figureName(next)), { onNext(next.id) }, Modifier.fillMaxWidth())
+                        // TT-043: the last drawing ends the level ("Selesai") instead of starting over at the first one.
+                        val next = list.getOrNull(list.indexOf(figure) + 1)
+                        if (next != null) TtPrimaryButton(stringResource(R.string.tracing_next_named, figureName(next)), { onNext(next.id) }, Modifier.fillMaxWidth())
+                        else TtPrimaryButton(stringResource(R.string.tracing_finish_level), onBack, Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.Check)
                         TtTextButton(stringResource(R.string.tracing_again), onClick = ::reset, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.Refresh)
                     }
                 }

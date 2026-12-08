@@ -23,11 +23,11 @@ export function useMe() {
 /** Matches the `lg` breakpoint (1024px): sidebar from here, drawer below. */
 const LG_QUERY = "(min-width: 1024px)";
 
-export function SidebarNav({ sections, collapsed, onNavigate }: { sections: NavSection[]; collapsed: boolean; onNavigate?: () => void }) {
+export function SidebarNav({ sections, collapsed, onNavigate, dark = false }: { sections: NavSection[]; collapsed: boolean; onNavigate?: () => void; dark?: boolean }) {
   const pathname = usePathname();
   const id = useId();
   return (
-    <nav aria-label="Navigasi utama" className="flex flex-col gap-1">
+    <nav aria-label="Navigasi utama" className="flex flex-col gap-0.5">
       {sections.map((s, i) => {
         const headingId = s.label ? `${id}-s${i}` : undefined;
         return (
@@ -41,15 +41,15 @@ export function SidebarNav({ sections, collapsed, onNavigate }: { sections: NavS
                   <hr className="mx-2 mb-2 border-border" aria-hidden="true" />
                 </>
               ) : (
-                <p id={headingId} className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">
+                <p id={headingId} className={`px-3 pb-1.5 text-[11px] font-bold tracking-wider uppercase text-muted`}>
                   {s.label}
                 </p>
               )
             ) : null}
-            <ul className="flex flex-col gap-1" aria-labelledby={headingId}>
+            <ul className={`flex flex-col ${dark ? "gap-0.5" : "gap-1"}`} aria-labelledby={headingId}>
               {s.items.map((it) => (
                 <li key={it.href}>
-                  <NavItemLink href={it.href} label={it.label} icon={it.icon} active={isActive(pathname, it.href)} collapsed={collapsed} onNavigate={onNavigate} />
+                  <NavItemLink href={it.href} label={it.label} icon={it.icon} active={isActive(pathname, it.href)} collapsed={collapsed} onNavigate={onNavigate} dark={dark} />
                 </li>
               ))}
             </ul>
@@ -146,19 +146,19 @@ export function AppShell({ role, me, children }: { role: "TEACHER" | "ADMIN"; me
         </a>
         <div className="flex min-h-screen">
           <aside
-            className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-surface lg:flex ${collapsed ? "w-[72px]" : "w-60"}`}
+            className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-surface lg:flex ${collapsed ? "w-[76px]" : "w-64"}`}
             aria-label={`Sidebar ${area}`}
           >
-            <div className={`flex h-header shrink-0 items-center border-b border-border px-3 ${collapsed ? "justify-center" : ""}`}>
+            <div className={`flex h-header shrink-0 items-center px-4 ${collapsed ? "justify-center" : ""}`}>
               <BrandMark compact={collapsed} />
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-3">
-              <SidebarNav sections={sections} collapsed={collapsed} />
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-3">
+              <SidebarNav sections={sections} collapsed={collapsed} dark />
             </div>
-            <div className="border-t border-border p-3">
+            <div className="border-t border-border px-3 py-2">
               <button
                 type="button"
-                className={`flex h-11 w-full items-center gap-2 rounded-md px-3 text-sm font-semibold text-muted transition-colors duration-(--tt-motion-fast) hover:bg-surface-variant hover:text-on-surface ${collapsed ? "justify-center" : ""}`}
+                className={`flex h-10 w-full items-center gap-2 rounded-lg px-3 text-sm font-semibold text-muted transition-colors duration-(--tt-motion-fast) hover:bg-surface-variant hover:text-on-surface pointer-coarse:h-11 ${collapsed ? "justify-center" : ""}`}
                 // The label itself says what the button does next ("Ciutkan" / "Perluas"); an extra
                 // aria-pressed would announce a contradictory state ("Perluas menu, ditekan").
                 title={collapsed ? "Perluas menu" : undefined}
@@ -175,7 +175,7 @@ export function AppShell({ role, me, children }: { role: "TEACHER" | "ADMIN"; me
           </Drawer>
 
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="sticky top-0 z-30 flex h-header items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur sm:px-4 lg:px-6">
+            <header className="sticky top-0 z-30 flex h-header items-center gap-2 border-b border-border bg-surface/90 px-3 backdrop-blur sm:px-4 lg:px-8">
               <button
                 type="button"
                 className="flex size-11 shrink-0 items-center justify-center rounded-md text-on-surface transition-colors duration-(--tt-motion-fast) hover:bg-surface-variant active:bg-neutral-container lg:hidden"
@@ -186,7 +186,7 @@ export function AppShell({ role, me, children }: { role: "TEACHER" | "ADMIN"; me
               >
                 <Icon name="menu" size={24} />
               </button>
-              <p className="min-w-0 flex-1 truncate text-base font-semibold" data-testid="shell-title">
+              <p className="min-w-0 flex-1 truncate font-friendly text-lg font-bold" data-testid="shell-title">
                 <span className="sr-only">{area}:</span>{" "}
                 {title}
               </p>

@@ -26,6 +26,15 @@ object Figures {
             }
         }),
         fig("line_rainbow", TraceCategory.LINES, stroke { arc(0.5f, 0.68f, 0.34f, 0.4f, 180f, 180f) }),
+        // TT-043: at least 10 drawings per level.
+        fig("line_diagonal_up", TraceCategory.LINES, line(0.2f, 0.8f, 0.8f, 0.2f)),
+        fig("line_steps", TraceCategory.LINES, stroke {
+            m(0.15f, 0.78f); l(0.32f, 0.78f); l(0.32f, 0.6f); l(0.5f, 0.6f); l(0.5f, 0.42f); l(0.68f, 0.42f); l(0.68f, 0.24f); l(0.85f, 0.24f)
+        }),
+        fig("line_hills", TraceCategory.LINES, stroke {
+            arc(0.25f, 0.62f, 0.12f, 0.2f, 180f, 180f); arc(0.49f, 0.62f, 0.12f, 0.2f, 180f, 180f); arc(0.73f, 0.62f, 0.12f, 0.2f, 180f, 180f)
+        }),
+        fig("line_lightning", TraceCategory.LINES, stroke { m(0.58f, 0.12f); l(0.36f, 0.5f); l(0.62f, 0.5f); l(0.42f, 0.88f) }),
     )
 
     val SHAPES: List<Figure> = listOf(
@@ -43,6 +52,17 @@ object Figures {
             arc(0.34f, 0.36f, 0.16f, 0.16f, 150f, 190f)
             arc(0.66f, 0.36f, 0.16f, 0.16f, 200f, 190f)
             l(0.5f, 0.85f)
+        }, closed = true),
+        // TT-043: at least 10 drawings per level.
+        fig("shape_rectangle", TraceCategory.SHAPES, stroke { m(0.12f, 0.3f); l(0.88f, 0.3f); l(0.88f, 0.7f); l(0.12f, 0.7f); l(0.12f, 0.3f) }, closed = true),
+        fig("shape_oval", TraceCategory.SHAPES, stroke { arc(0.5f, 0.5f, 0.38f, 0.24f, -90f, 360f) }, closed = true),
+        fig("shape_diamond", TraceCategory.SHAPES, stroke { m(0.5f, 0.12f); l(0.8f, 0.5f); l(0.5f, 0.88f); l(0.2f, 0.5f); l(0.5f, 0.12f) }, closed = true),
+        fig("shape_semicircle", TraceCategory.SHAPES, stroke { arc(0.5f, 0.66f, 0.36f, 0.36f, 180f, 180f); l(0.14f, 0.66f) }, closed = true),
+        fig("shape_pentagon", TraceCategory.SHAPES, stroke {
+            for (k in 0..5) {
+                val a = Math.toRadians(-90.0 + k * 72.0)
+                m(0.5f + 0.36f * cos(a).toFloat(), 0.54f + 0.36f * sin(a).toFloat())
+            }
         }, closed = true),
     )
 
@@ -127,6 +147,23 @@ object Figures {
             stroke { m(0.15f, 0.62f); l(0.85f, 0.62f); l(0.72f, 0.8f); l(0.28f, 0.8f); l(0.15f, 0.62f) },
             line(0.5f, 0.62f, 0.5f, 0.15f),
             stroke { m(0.5f, 0.18f); l(0.78f, 0.54f); l(0.5f, 0.54f) },
+            closed = true),
+        // TT-043: at least 10 drawings per level.
+        fig("pic_tree", TraceCategory.PICTURES,
+            stroke { arc(0.5f, 0.37f, 0.26f, 0.23f, -90f, 360f) },
+            stroke { m(0.44f, 0.6f); l(0.44f, 0.88f); l(0.56f, 0.88f); l(0.56f, 0.6f) },
+            closed = true),
+        fig("pic_balloon", TraceCategory.PICTURES,
+            stroke { arc(0.5f, 0.38f, 0.22f, 0.26f, -90f, 360f) },
+            stroke { m(0.5f, 0.64f); l(0.45f, 0.74f); l(0.55f, 0.83f); l(0.5f, 0.93f) },
+            closed = true),
+        fig("pic_icecream", TraceCategory.PICTURES,
+            stroke { m(0.3f, 0.5f); l(0.7f, 0.5f); l(0.5f, 0.9f); l(0.3f, 0.5f) },
+            stroke { arc(0.5f, 0.5f, 0.2f, 0.22f, 180f, 180f) },
+            closed = true),
+        fig("pic_kite", TraceCategory.PICTURES,
+            stroke { m(0.5f, 0.1f); l(0.76f, 0.4f); l(0.5f, 0.7f); l(0.24f, 0.4f); l(0.5f, 0.1f) },
+            stroke { m(0.5f, 0.7f); l(0.44f, 0.79f); l(0.56f, 0.86f); l(0.5f, 0.95f) },
             closed = true),
     )
 
