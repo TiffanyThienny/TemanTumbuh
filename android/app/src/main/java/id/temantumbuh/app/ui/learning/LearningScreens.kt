@@ -196,7 +196,7 @@ fun LearningHubScreen(container: AppContainer, navigate: (String) -> Unit) {
                                 title = stringResource(R.string.object_guess),
                                 description = stringResource(R.string.object_guess_meta),
                                 leading = { ObjectArt("ball", Modifier.size(TtSize.minTouch)) },
-                                onClick = { navigate(Routes.OBJECT_SIM) },
+                                onClick = { navigate(Routes.OBJECT_CAMERA) },
                             )
                         }
                     }
@@ -295,8 +295,6 @@ private fun CameraPracticeCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
                 Text(title, style = TtTypeA.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(description, style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText)
-                Spacer(Modifier.height(TtSpacing.s1))
-                SimulationBadge()
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TtTheme.colors.mutedText)
         }
@@ -383,7 +381,6 @@ fun categoryCountText(code: String, count: Int?): UiText {
 fun LearningCategoryScreen(container: AppContainer, code: String, onBack: () -> Unit, navigate: (String) -> Unit) {
     val vm = viewModel(key = "learn-category-$code") { LearningCategoryViewModel(container, code) }
     val s by vm.state.collectAsStateWithLifecycle()
-    var simInfo by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshProgress() }
 
     Column(Modifier.fillMaxSize()) {
@@ -408,12 +405,11 @@ fun LearningCategoryScreen(container: AppContainer, code: String, onBack: () -> 
                                 stringResource(R.string.category_meta, categoryCountText(code, contents.size).asString(), childLabel(s.childName).asString()),
                                 style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
                             )
-                            if (code == "OBJECT") SimulationBadgeButton(onClick = { simInfo = true })
                         }
                         LearningPath(code, contents, s.statuses) { key -> navigate(Routes.learning(code, key)) }
                         if (code == "OBJECT") {
                             Text(
-                                stringResource(R.string.cartoon_note, stringResource(R.string.sim_disclaimer)),
+                                stringResource(R.string.detection_cartoon_note),
                                 style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText,
                                 modifier = Modifier.padding(horizontal = TtSpacing.learningScreen, vertical = TtSpacing.s2),
                             )
@@ -432,13 +428,12 @@ fun LearningCategoryScreen(container: AppContainer, code: String, onBack: () -> 
                         modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.PlayArrow,
                     )
                     if (code == "OBJECT") {
-                        TtTextButton(stringResource(R.string.camera_practice_sim), onClick = { navigate(Routes.OBJECT_SIM) }, modifier = Modifier.fillMaxWidth())
+                        TtTextButton(stringResource(R.string.camera_practice), onClick = { navigate(Routes.OBJECT_CAMERA) }, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
         }
     }
-    if (simInfo) SimulationInfoSheet(onDismiss = { simInfo = false })
 }
 
 
@@ -640,8 +635,7 @@ fun LearningScreen(
                         GuidancePanel(category, item, child)
                         if (category == "OBJECT" && onOpenCamera != null) {
                             Column(Modifier.widthIn(max = TtSize.contentMaxWidth).fillMaxWidth()) {
-                                SimulationBadge()
-                                TtTextButton(stringResource(R.string.camera_practice_object), onClick = onOpenCamera)
+                                TtTextButton(stringResource(R.string.camera_practice), onClick = onOpenCamera)
                             }
                         }
                         if (s.localMode) {

@@ -260,7 +260,11 @@ private fun Context.findActivity(): Activity? {
 
 /** Rationale → request → preview; denied and permanently denied ("Buka Pengaturan") states. */
 @Composable
-private fun CameraPreviewWithPermission(modifier: Modifier = Modifier) {
+internal fun CameraPreviewWithPermission(
+    modifier: Modifier = Modifier,
+    simulated: Boolean = true,
+    content: @Composable () -> Unit = { CameraPreview(Modifier.fillMaxSize()) },
+) {
     val context = LocalContext.current
     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var permission by remember { mutableStateOf(if (granted) CamPermission.GRANTED else CamPermission.UNKNOWN) }
@@ -274,9 +278,9 @@ private fun CameraPreviewWithPermission(modifier: Modifier = Modifier) {
     // Coming back from "Buka Pengaturan" (or any return to the app): pick up a permission granted meanwhile,
     // instead of keeping the "ditolak" message until the screen is reopened.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (permission != CamPermission.GRANTED &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        ) permission = CamPermission.GRANTED
+        val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (allowed) permission = CamPermission.GRANTED
+        else if (permission == CamPermission.GRANTED) permission = CamPermission.UNKNOWN
     }
     val hasCamera = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
 
@@ -288,26 +292,35 @@ private fun CameraPreviewWithPermission(modifier: Modifier = Modifier) {
             .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
         when {
-            !hasCamera -> CenterMessage(stringResource(R.string.camera_unavailable))
-            permission == CamPermission.GRANTED -> CameraPreview(Modifier.fillMaxSize())
-            permission == CamPermission.PERMANENTLY_DENIED -> CenterMessage(stringResource(R.string.camera_denied_permanent), stringResource(R.string.open_settings)) {
+            !hasCamera -> CenterMessage(stringResource(if (simulated) R.string.camera_unavailable else R.string.detection_no_camera))
+            permission == CamPermission.GRANTED -> content()
+            permission == CamPermission.PERMANENTLY_DENIED -> CenterMessage(
+                stringResource(if (simulated) R.string.camera_denied_permanent else R.string.detection_camera_settings),
+                stringResource(R.string.open_settings),
+            ) {
                 if (!context.startActivitySafely(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))) {
                     context.startActivitySafely(Intent(Settings.ACTION_SETTINGS))
                 }
             }
-            permission == CamPermission.DENIED -> CenterMessage(stringResource(R.string.camera_denied), stringResource(R.string.allow_camera)) {
+            permission == CamPermission.DENIED -> CenterMessage(
+                stringResource(if (simulated) R.string.camera_denied else R.string.detection_camera_required),
+                stringResource(R.string.allow_camera),
+            ) {
                 launcher.launch(Manifest.permission.CAMERA)
             }
-            else -> CenterMessage(stringResource(R.string.camera_rationale), stringResource(R.string.allow_camera)) {
+            else -> CenterMessage(
+                stringResource(if (simulated) R.string.camera_rationale else R.string.detection_camera_required),
+                stringResource(R.string.allow_camera),
+            ) {
                 launcher.launch(Manifest.permission.CAMERA)
             }
         }
-        SimulationBadge(Modifier.align(Alignment.TopCenter).padding(TtSpacing.s3))
+        if (simulated) SimulationBadge(Modifier.align(Alignment.TopCenter).padding(TtSpacing.s3))
     }
 }
 
 @Composable
-private fun CenterMessage(text: String, action: String? = null, onAction: (() -> Unit)? = null) {
+internal fun CenterMessage(text: String, action: String? = null, onAction: (() -> Unit)? = null) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TtSpacing.s6),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
@@ -333,18 +346,24 @@ private fun CameraPreview(modifier: Modifier) {
     DisposableEffect(lifecycleOwner) {
         val future = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
+        var useCase: Preview? = null
+        var disposed = false
         future.addListener({
+            if (disposed) return@addListener
             try {
                 provider = future.get()
                 val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
+                useCase = preview
                 val selector = if (provider!!.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
-                provider!!.unbindAll()
                 provider!!.bindToLifecycle(lifecycleOwner, selector, preview)
             } catch (e: Exception) {
                 error = R.string.camera_open_failed
             }
         }, ContextCompat.getMainExecutor(context))
-        onDispose { provider?.unbindAll() }
+        onDispose {
+            disposed = true
+            useCase?.let { provider?.unbind(it) }
+        }
     }
     if (error != null) CenterMessage(stringResource(error!!)) else AndroidView(factory = { previewView }, modifier = modifier)
 }

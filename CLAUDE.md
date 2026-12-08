@@ -80,15 +80,8 @@ Product decisions D1–D12, O1–O15, R1–R6 and Q1–Q6 (2026-11-16) are recor
   Target state; not implemented yet (TT-007). Until then, learning activity belongs to the Parent account.
 - Learning is directed and guided by the parent. Screens address the parent and help them teach; the child does not operate the app.
 - The only AI feature is **Object Detection** (ADR 0008). Gesture recognition is deprecated and phased out gradually: existing gesture code stays labelled as simulation until it is removed, and no new gesture work is started. No other AI feature is added.
-- AI stays honest. Today all recognition is simulated: no models, datasets, AI APIs or keys. It sits behind `simulation` interfaces and returns `mode: "SIMULATED"`. The UI must show "Simulasi AI · Mode Demo" and the disclaimer "Hasil ini adalah simulasi, bukan prediksi AI sungguhan." In the English UI (TT-030) the same rule uses "AI Simulation · Demo Mode" and "This result is a simulation, not a real AI prediction." CameraX binds Preview only. TT-014 is a future task, not an authorization. Real on-device Object Detection starts only after the human explicitly approves the TT-014 scope. Until then:
-  - no model is selected or created;
-  - no dataset is collected or downloaded;
-  - nothing is trained or fine-tuned;
-  - no ML dependency (MediaPipe, ML Kit, TFLite or others) is added or downloaded;
-  - no model is integrated;
-  - no real camera-frame inference runs;
-  - nothing claims real inference.
-- The Object Detection camera opens only after a local parent gate (ADR 0009). The gate has two alternative methods, not two steps:
+- Live Android object detection uses the approved pretrained EfficientDet-Lite0 model and MediaPipe Tasks Vision ([ADR 0020](docs/adr/0020-on-device-object-detection.md)). It processes frames locally within the active camera session. The manual object and gesture demos stay behind `simulation` interfaces and return `mode: "SIMULATED"`. The simulation UI keeps its localized demo badge and disclaimer and binds only CameraX Preview.
+- The planned local parent gate (ADR 0009) would run before opening the Object Detection camera. The gate has two alternative methods:
   - Android `BiometricPrompt` is the primary method when the device supports it and a biometric is enrolled.
   - An app PIN of 4–6 digits is the fallback when biometrics are unavailable or cannot be used, or when a biometric attempt fails or is cancelled (the parent may switch at once).
 
@@ -120,7 +113,7 @@ Product decisions D1–D12, O1–O15, R1–R6 and Q1–Q6 (2026-11-16) are recor
 - Validate input and use the standard error envelope.
 - Document setup commands, assumptions and unresolved limitations.
 - Design: accessible (WCAG AA on the cream background); parent-guided learning screens may be playful, Teacher/Admin dashboards stay professional.
-- Real on-device AI (Object Detection only) is a separate future task (TT-014). It needs the human's explicit approval of its scope and a new ADR before any model, dataset, dependency or real inference work starts.
+- On-device AI remains scoped to object detection as specified in ADR 0020. Expanding the model, training, dataset, or inference scope requires the human's explicit approval and an ADR.
 
 ## Workflow and ownership
 

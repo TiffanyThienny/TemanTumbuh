@@ -10,7 +10,7 @@ An educational platform that helps parents of children aged 3–6 be their child
 
 Three roles: Parent, Teacher, Admin. The child is never an account or login. A child learning profile under the Parent account is the target design (ADR 0007), not implemented yet.
 
-The only AI feature is Object Detection (ADR 0008). Today it is simulated and labelled "Simulasi AI · Mode Demo". The older gesture simulation is deprecated and still present in the code until it is phased out. A parent gate before the camera is planned (ADR 0009). It uses fingerprint (`BiometricPrompt`) when the device supports it, and an app PIN as the fallback. Subscriptions are monthly only (ADR 0010); the old annual plan is still in the code and data until it is disabled. Product rules and their current implementation status: `CLAUDE.md`.
+The Android app detects objects locally with EfficientDet-Lite0 and reads the counts aloud in Indonesian or English ([ADR 0020](docs/adr/0020-on-device-object-detection.md)). The manual object and deprecated gesture demos retain their simulation labels. A separate biometric/PIN parent gate is planned (ADR 0009). Subscriptions are monthly only (ADR 0010); the old annual plan is still in the code and data until it is disabled. Product rules and their current implementation status: `CLAUDE.md`.
 
 ## Quick start (local)
 

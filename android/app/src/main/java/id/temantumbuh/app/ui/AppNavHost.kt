@@ -49,6 +49,7 @@ import id.temantumbuh.app.ui.learning.*
 import id.temantumbuh.app.ui.marketplace.*
 import id.temantumbuh.app.ui.notifications.NotificationsScreen
 import id.temantumbuh.app.ui.simulation.GestureSimulationScreen
+import id.temantumbuh.app.ui.simulation.ObjectDetectionScreen
 import id.temantumbuh.app.ui.simulation.ObjectSimulationScreen
 
 import androidx.compose.ui.res.stringResource
@@ -236,7 +237,7 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
                 startItem = e.arguments?.getString("item"),
                 // Demo mode (ADR 0017): no server session exists, so the summary is the local one.
                 onLocalFinished = { r -> nav.navigate(Routes.localSummary(cat, r.done, r.seen)) { popUpTo(Routes.LEARNING) { inclusive = true } } },
-                onOpenCamera = { go(Routes.OBJECT_SIM) },
+                onOpenCamera = { go(Routes.OBJECT_CAMERA) },
             )
         }
         composable(
@@ -272,8 +273,14 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
         composable(Routes.GESTURE) { e ->
             GestureSimulationScreen(c, backFrom(e)) { sid -> if (sid != null) nav.navigate(Routes.summary(sid)) { popUpTo(Routes.GESTURE) { inclusive = true } } else backFrom(e)() }
         }
+        composable(Routes.OBJECT_CAMERA) { e ->
+            ObjectDetectionScreen(backFrom(e), onOpenDemo = { go(Routes.OBJECT_SIM) })
+        }
         composable(Routes.OBJECT_SIM) { e ->
-            ObjectSimulationScreen(c, backFrom(e)) { sid -> if (sid != null) nav.navigate(Routes.summary(sid)) { popUpTo(Routes.OBJECT_SIM) { inclusive = true } } else backFrom(e)() }
+            ObjectSimulationScreen(c, backFrom(e)) { sid ->
+                if (sid != null) nav.navigate(Routes.summary(sid)) { popUpTo(Routes.OBJECT_SIM) { inclusive = true } }
+                else backFrom(e)()
+            }
         }
 
         composable(Routes.MATERIAL, idArg) { e -> MaterialDetailScreen(c, e.arguments?.getString("id").orEmpty(), backFrom(e), go) }

@@ -212,7 +212,7 @@
     <string name="help_title">Bantuan &amp; Tentang</string>
     <string name="help_version">Versi %1$s</string>
     <string name="help_about">Aplikasi untuk Ayah/Bunda menemani si kecil belajar angka, huruf, kosakata, dan benda sehari-hari. Anak tidak memiliki akun sendiri dan tidak perlu memegang ponsel.</string>
-    <string name="help_simulation">Fitur tebak benda dan gerakan jari adalah simulasi. Tidak ada model AI sungguhan dan tidak ada gambar kamera yang dianalisis, disimpan, atau dikirim.</string>
+    <string name="help_simulation">Tebak Benda mendeteksi objek langsung di perangkat. Gambar kamera tidak disimpan atau dikirim. Pilihan simulasi benda dan gerakan jari menggunakan label yang dipilih secara manual.</string>
     <string name="help_payment_title">Pembayaran</string>
     <string name="help_payment">Pembayaran diproses melalui Midtrans. Status pembayaran selalu dikonfirmasi oleh server TemanTumbuh.</string>
     <string name="help_privacy_title">Kebijakan Privasi</string>
@@ -726,7 +726,20 @@
     </plurals>
     <string name="camera_practice">Latihan kamera</string>
     <string name="object_guess">Tebak Benda</string>
-    <string name="object_guess_meta">Kamera hanya pratinjau. Hasilnya simulasi.</string>
+    <string name="object_guess_meta">Kenali benda langsung dari kamera dan dengarkan hasilnya.</string>
+    <string name="detection_intro">Arahkan kamera ke benda di sekitar. Gambar diproses di perangkat tanpa disimpan atau dikirim.</string>
+    <string name="detection_start">Aktifkan deteksi</string>
+    <string name="detection_stop">Hentikan deteksi</string>
+    <string name="detection_sound">Bacakan hasil</string>
+    <string name="detection_open_demo">Buka simulasi manual</string>
+    <string name="detection_counts">Benda yang terlihat</string>
+    <string name="detection_empty">Belum ada benda terdeteksi.</string>
+    <string name="detection_count_row">%1$d %2$s</string>
+    <string name="detection_failed">Deteksi benda tidak dapat dijalankan di perangkat ini.</string>
+    <string name="detection_no_camera">Kamera tidak tersedia di perangkat ini.</string>
+    <string name="detection_camera_required">Izinkan kamera untuk mendeteksi benda secara langsung.</string>
+    <string name="detection_camera_settings">Aktifkan izin kamera di Pengaturan untuk menggunakan deteksi benda.</string>
+    <string name="detection_cartoon_note">Ilustrasi menunjukkan contoh benda yang bisa dipelajari bersama.</string>
     <string name="finger_gesture">Gerakan Jari</string>
     <string name="finger_gesture_meta">Akan dihapus. Hasilnya simulasi.</string>
     <string name="learn_title">Belajar</string>

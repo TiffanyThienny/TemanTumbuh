@@ -212,7 +212,7 @@
     <string name="help_title">Help &amp; About</string>
     <string name="help_version">Version %1$s</string>
     <string name="help_about">An app that helps parents guide their little one in learning numbers, letters, words and everyday objects. Children have no account of their own and don\'t need to hold the phone.</string>
-    <string name="help_simulation">The object guessing and finger gesture features are simulations. There is no real AI model, and no camera image is analysed, stored or sent.</string>
+    <string name="help_simulation">Guess the Object detects objects on your device. Camera images are never stored or sent. The object and finger gesture simulations use manually chosen labels.</string>
     <string name="help_payment_title">Payments</string>
     <string name="help_payment">Payments are processed by Midtrans. The payment status is always confirmed by the TemanTumbuh server.</string>
     <string name="help_privacy_title">Privacy Policy</string>
@@ -742,7 +742,20 @@
     </plurals>
     <string name="camera_practice">Camera practice</string>
     <string name="object_guess">Guess the Object</string>
-    <string name="object_guess_meta">The camera only shows a preview. The result is simulated.</string>
+    <string name="object_guess_meta">Recognize objects with the camera and hear the results.</string>
+    <string name="detection_intro">Point the camera at nearby objects. Images are processed on your device without being stored or sent.</string>
+    <string name="detection_start">Start detection</string>
+    <string name="detection_stop">Stop detection</string>
+    <string name="detection_sound">Read results aloud</string>
+    <string name="detection_open_demo">Open manual simulation</string>
+    <string name="detection_counts">Objects in view</string>
+    <string name="detection_empty">No objects detected yet.</string>
+    <string name="detection_count_row">%1$d %2$s</string>
+    <string name="detection_failed">Object detection could not run on this device.</string>
+    <string name="detection_no_camera">This device has no camera available.</string>
+    <string name="detection_camera_required">Allow camera access to detect objects live.</string>
+    <string name="detection_camera_settings">Enable camera permission in Settings to use object detection.</string>
+    <string name="detection_cartoon_note">These illustrations show examples of objects you can learn about together.</string>
     <string name="finger_gesture">Finger Gestures</string>
     <string name="finger_gesture_meta">Will be removed. The result is simulated.</string>
     <string name="learn_title">Learn</string>

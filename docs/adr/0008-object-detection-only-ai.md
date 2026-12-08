@@ -1,5 +1,7 @@
 # ADR 0008: Object Detection is the only AI feature; gesture phased out; simulation first
 
+The approved live Android implementation is recorded in [ADR 0020](0020-on-device-object-detection.md). The original simulation rules below continue to apply to the manual demo.
+
 Status: accepted (2026-11-16, human decisions D5 and D6 in TT-005; refined the same day by O3, O10, O11 and O15, and by the TT-014 explicit-approval rule). Refines the AI rule in `CLAUDE.md` and `docs/architecture/architecture.md` §9. Leaves the real-model rule ("real on-device AI needs the human's approval and a new ADR") in place for TT-014.
 
 Context: the app has two simulated AI features, gesture (finger count) and object recognition. Both are driven by a label the parent picks; no camera frame is analysed and no model exists (TT-004 audit §4). The revised concept has exactly one AI feature, Object Detection: the parent points the camera at a real household object, and the app shows what was detected and how to teach it.

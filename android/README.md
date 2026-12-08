@@ -1,6 +1,6 @@
 # TemanTumbuh Android (Parent app)
 
-Kotlin, Jetpack Compose (Material 3), Navigation Compose, CameraX (preview only), Retrofit + kotlinx.serialization, Coroutines, ViewModel, Room (learning content cache), DataStore (preferences), Android TextToSpeech, Firebase Cloud Messaging (optional), Chrome Custom Tabs (Midtrans checkout). Package `id.temantumbuh.app`, minSdk 26, target/compile SDK 35.
+Kotlin, Jetpack Compose (Material 3), Navigation Compose, CameraX, MediaPipe Tasks Vision, Retrofit + kotlinx.serialization, Coroutines, ViewModel, Room (learning content cache), DataStore (preferences), Android TextToSpeech, Firebase Cloud Messaging (optional), Chrome Custom Tabs (Midtrans checkout). Package `id.temantumbuh.app`, minSdk 26, target/compile SDK 35.
 
 Architecture: MVVM. `ui/` (screens, components, theme from `docs/design/tokens.md`) → `domain/` (models, simulation recognizers, TTS decision, payment status mapping, deep links) → `data/` (Retrofit APIs, repositories, Room, DataStore, Keystore token store, OkHttp authenticator). Manual DI in `AppContainer`.
 
@@ -24,8 +24,15 @@ $env:ANDROID_HOME = "<path to Android SDK>"  # e.g. ..\.tools\android-sdk
 - Parent accounts only. There is no child account, login, or profile.
 - Learning: numbers (numeral + repeated emoji + "Satu gajah!"), letters, vocabulary, everyday objects; Indonesian/English; next/previous/replay; progress recorded through `/learning/sessions` (needs MongoDB on the server; otherwise the app shows that progress is not saved).
 - TextToSpeech only (no audio files). Missing language data or engine errors switch to a text-only notice.
-- Gesture and object recognition are simulations. CameraX binds only the Preview use case (no frame analysis, capture, upload, or storage). The parent picks the simulated result; every preview and result shows "Simulasi AI · Mode Demo" and the disclaimer "Hasil ini adalah simulasi, bukan prediksi AI sungguhan." Admin can disable either simulation.
+- **Belajar → Tebak Benda** opens live object detection after the parent activates it and grants camera permission. EfficientDet-Lite0 recognizes supported COCO classes on-device. Android TTS reads stable counts in the app language. Camera frames and results are kept in memory for the current session.
+- The manual object demo and deprecated gesture demo keep the simulation badge, manual label selection, and preview-only camera. Admin can disable either simulation.
 - Payments: `POST /orders` → open `payment.redirect_url` in a Custom Tab → on return call `POST /orders/{id}/refresh-status`. The status screen only shows what the server reports; a redirect is never treated as success.
+
+### Try the object detector
+
+1. Sign in as a parent. Open **Belajar → Tebak Benda → Aktifkan deteksi**, then allow camera access.
+2. Point the rear camera at a chair or two bottles for about a second. Check the boxes, labels, counts, and one spoken result. Keep the view steady, then add or remove an object and listen for the changed count.
+3. Turn **Bacakan hasil** off during speech and verify the camera keeps detecting. Leave the screen and check that the camera and speech stop. Set **Akun → Bahasa** to English to test the other voice. If the phone lacks that voice, install it in Android's text-to-speech settings.
 
 ## Firebase Cloud Messaging (optional)
 

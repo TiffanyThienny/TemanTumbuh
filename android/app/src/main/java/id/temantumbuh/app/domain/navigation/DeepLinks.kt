@@ -46,7 +46,8 @@ object Routes {
     /** Learning detail (A-03); `item` (optional) opens a given content key, e.g. from the Belajar path. */
     const val LEARNING = "learning/{category}?item={item}"
     const val GESTURE = "simulation/gesture"
-    const val OBJECT_SIM = "simulation/object"
+    const val OBJECT_CAMERA = "simulation/object"
+    const val OBJECT_SIM = "simulation/object/demo"
     const val SUMMARY = "learning/summary/{sessionId}"
     /** Demo mode: summary of a session kept on the device (no server session exists). */
     const val LOCAL_SUMMARY = "learning/local-summary/{category}/{done}/{seen}"
