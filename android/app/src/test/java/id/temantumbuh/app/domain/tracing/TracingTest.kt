@@ -107,11 +107,15 @@ class TracingTest {
     }
 
     @Test
-    fun aLevelOpensAfterSixStarsInThePreviousOne() {
-        assertTrue(TraceLevel.isUnlocked(1) { 0 })
-        assertTrue(!TraceLevel.isUnlocked(2) { 5 })
-        assertTrue(TraceLevel.isUnlocked(2) { if (it == 1) 6 else 0 })
-        assertTrue(!TraceLevel.isUnlocked(3) { if (it == 1) 18 else 0 })
+    fun aLevelOpensOnlyWhenEveryEarlierLevelIsFinished() {
+        assertTrue(TraceLevel.isUnlocked(1) { false })
+        assertTrue(!TraceLevel.isUnlocked(2) { false })
+        assertTrue(TraceLevel.isUnlocked(2) { it == 1 })
+        // Level 3 needs levels 1 and 2 finished; level 5 needs all four before it.
+        assertTrue(!TraceLevel.isUnlocked(3) { it == 1 })
+        assertTrue(TraceLevel.isUnlocked(3) { it <= 2 })
+        assertTrue(!TraceLevel.isUnlocked(5) { it != 3 })
+        assertTrue(TraceLevel.isUnlocked(5) { true })
     }
 
     @Test

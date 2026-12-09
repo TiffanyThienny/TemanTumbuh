@@ -24,16 +24,19 @@ export function DataTable<T>({
   rowKey,
   caption,
   layout = "stack",
+  plain = false,
 }: {
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string;
   caption: string;
   layout?: "stack" | "scroll";
+  /** Inside a Card: no outer border, shadow or header fill. */
+  plain?: boolean;
 }) {
   const stack = layout === "stack";
   return (
-    <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface shadow-1">
+    <div className={`min-w-0 overflow-hidden ${plain ? "-mx-1" : "rounded-2xl border border-border bg-surface shadow-1"}`}>
       <div
         className={`${stack ? "hidden md:block" : "block"} overflow-x-auto`}
         // Keyboard users can scroll the region; screen readers get its name.
@@ -49,7 +52,7 @@ export function DataTable<T>({
                 <th
                   key={c.key}
                   scope="col"
-                  className={`sticky top-0 border-b border-border bg-surface-variant px-4 py-3 text-xs font-bold tracking-wide whitespace-nowrap text-on-surface-variant uppercase ${
+                  className={`sticky top-0 border-b border-border px-4 py-3 text-xs font-bold tracking-wide whitespace-nowrap text-muted uppercase ${plain ? "bg-surface" : "bg-surface-variant"} ${
                     c.align === "right" ? "text-right" : "text-left"
                   }`}
                 >

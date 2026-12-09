@@ -20,3 +20,26 @@ Status: accepted (2026-11-21, human request "Complete UI/UX redesign, design sys
 - `android/app/src/main/java/id/temantumbuh/app/ui/theme/` and `web/src/app/globals.css` must be updated together with this ADR (TT-020), and every hard-coded colour outside them replaced by tokens.
 - Contract fixtures, API, backend and business rules are unaffected.
 - Screens that rely on the old blue as "secondary" (e.g. Teacher accents) now use sage; information banners and focus rings stay blue.
+
+## Amendment 2026-12-09: soft sage revision (TT-045)
+Requested by the human with four reference designs: a calm sage-and-cream palette for the Teacher and Admin web, a card dashboard (hero with illustration, stat row with one highlighted card, charts, material cards, recent orders), and child-friendly learning screens on Android (mascots, sky banner, pastel tiles, week tracker). Token names are unchanged; only values changed, on both platforms at once.
+
+| Token | Before | After |
+|---|---|---|
+| background | #FFF5E9 | #F7F4EC |
+| surface | #FFFDF8 | #FFFEFA |
+| surfaceVariant | #F6EBDD | #F0ECE1 |
+| neutralContainer / disabledContainer | #EFE5D8 | #E9E4D7 |
+| onSurface | #493A32 | #2F3B30 |
+| onSurfaceVariant | #5A4A40 | #56604F |
+| mutedText | #6B5A4E | #5E6356 |
+| border | #E8D9C6 | #E5E0D2 |
+| borderStrong | #8A7767 | #858373 |
+| primary / primaryHover | #2F7653 / #255F42 | #4A704E / #3F6143 |
+| primaryContainer / onPrimaryContainer | #CFE5D5 / #173D2A | #E1EAD9 / #24402A |
+| secondary | #3E6B55 | #527553 |
+| secondaryContainer / onSecondaryContainer | #DCE9D8 / #173D2A | #DCE7D3 / #24402A |
+| disabledText | #8A7767 | #7D7B6C |
+| inverseSurface / inversePrimary | #493A32 / #CFE5D5 | #33433A / #C9DCBF |
+
+Mustard, terracotta, info, semantic colours and Art Red are unchanged. Every text pair was recomputed (`design-system.md` §1); the one failing pair (primary text on sage container) stays forbidden, as before. `inverseSurface` is now also used as the fill of dashboard chart cards (text in `inverseOnSurface`, 10.48:1).

@@ -1,5 +1,12 @@
 package id.temantumbuh.app.ui.simulation
 
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.clickable
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -92,6 +99,7 @@ import id.temantumbuh.app.R
 import id.temantumbuh.app.data.myobjects.MyObject
 import id.temantumbuh.app.data.myobjects.MyObjectException
 import id.temantumbuh.app.data.myobjects.MyObjectStore
+import id.temantumbuh.app.data.myobjects.newestFirst
 import id.temantumbuh.app.domain.AppLocale
 import id.temantumbuh.app.domain.detection.MyObjectRules
 import id.temantumbuh.app.domain.detection.ObjectMatch
@@ -136,12 +144,20 @@ import kotlin.math.roundToInt
 fun MyObjectsScreen(onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Unit, onPlay: () -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { MyObjectStore.get(context) }
-    val objects by store.objects.collectAsStateWithLifecycle()
+    val stored by store.objects.collectAsStateWithLifecycle()
+    // Newest added first (the store keeps the oldest first; equal times keep the newer one first).
+    val objects = remember(stored) { newestFirst(stored) }
     var loaded by remember { mutableStateOf(false) }
-    var showAll by rememberSaveable { mutableStateOf(false) }
+    var galleryOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(store) { store.load(); loaded = true }
     val ready = objects.count { it.ready }
     val canAdd = objects.size < MyObjectRules.MAX_OBJECTS
+
+    if (galleryOpen) {
+        BackHandler { galleryOpen = false }
+        FullGallery(store, objects, canAdd, onBack = { galleryOpen = false }, onAdd = onAdd, onEdit = onEdit)
+        return
+    }
 
     Column(Modifier.fillMaxSize()) {
         TtTopBar(stringResource(R.string.my_objects_title), onBack = onBack)
@@ -157,23 +173,19 @@ fun MyObjectsScreen(onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> U
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                stringResource(R.string.my_objects_gallery_title), style = MaterialTheme.typography.titleMedium,
+                                stringResource(R.string.my_objects_recent_title), style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() },
                             )
                             if (canAdd) TtTextButton(stringResource(R.string.my_objects_add_short), onClick = onAdd, leadingIcon = Icons.Filled.Add)
                         }
-                        val visible = if (showAll) objects else objects.take(GALLERY_PREVIEW)
-                        visible.chunked(2).forEach { row ->
+                        objects.take(GALLERY_PREVIEW).chunked(2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
-                                row.forEach { o -> ObjectCard(store, o, Modifier.weight(1f)) { onEdit(o.id) } }
+                                row.forEach { o -> ObjectTile(store, o, Modifier.weight(1f)) { onEdit(o.id) } }
                                 if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                         if (objects.size > GALLERY_PREVIEW) {
-                            TtSecondaryButton(
-                                if (showAll) stringResource(R.string.my_objects_show_less) else stringResource(R.string.my_objects_see_all, objects.size),
-                                { showAll = !showAll }, Modifier.fillMaxWidth(),
-                            )
+                            TtSecondaryButton(stringResource(R.string.my_objects_see_all, objects.size), { galleryOpen = true }, Modifier.fillMaxWidth())
                         }
                         if (!canAdd) Text(stringResource(R.string.my_objects_limit, MyObjectRules.MAX_OBJECTS), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
                     }
@@ -196,33 +208,59 @@ fun MyObjectsScreen(onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> U
 
 private const val GALLERY_PREVIEW = 4
 
+/** The big gallery: every object, newest first, in a grid of square photos. */
 @Composable
-private fun MyObjectsHeader(total: Int, ready: Int) {
-    val cs = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = cs.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-            Text(stringResource(R.string.my_objects_header_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = cs.onPrimaryContainer)
-            Row(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-                StatPill(stringResource(R.string.my_objects_stat_total, total, MyObjectRules.MAX_OBJECTS))
-                StatPill(stringResource(R.string.my_objects_stat_ready, ready))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Lock, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(16.dp))
-                Text(
-                    stringResource(R.string.my_objects_privacy_short), style = MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer,
-                    modifier = Modifier.padding(start = TtSpacing.s1),
-                )
+private fun FullGallery(store: MyObjectStore, objects: List<MyObject>, canAdd: Boolean, onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TtTopBar(stringResource(R.string.my_objects_gallery_all, objects.size), onBack = onBack)
+        ContentWidth {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(104.dp),
+                contentPadding = PaddingValues(TtSpacing.s4),
+                horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3),
+                verticalArrangement = Arrangement.spacedBy(TtSpacing.s4),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (canAdd) {
+                    item(key = "add") { AddTile(onAdd) }
+                }
+                items(objects, key = { it.id }) { o -> ObjectTile(store, o, Modifier) { onEdit(o.id) } }
             }
         }
     }
 }
 
+/** "Tambah" as the first square of the big gallery. */
 @Composable
-private fun StatPill(text: String) {
-    Text(
-        text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
-        modifier = Modifier.background(MaterialTheme.colorScheme.surface, CircleShape).padding(horizontal = TtSpacing.s3, vertical = TtSpacing.s1),
-    )
+private fun AddTile(onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+        Surface(
+            onClick = onClick,
+            shape = MaterialTheme.shapes.large,
+            color = cs.secondaryContainer,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Add, contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(28.dp))
+            }
+        }
+        Text(stringResource(R.string.my_objects_add_short), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+}
+
+/** Slim header: a title, the counts and the privacy line. */
+@Composable
+private fun MyObjectsHeader(total: Int, ready: Int) {
+    val muted = TtTheme.colors.mutedText
+    Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+        Text(stringResource(R.string.my_objects_header_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+        Text(stringResource(R.string.my_objects_counts, total, ready), style = MaterialTheme.typography.bodyMedium, color = muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = muted, modifier = Modifier.size(14.dp))
+            Text(stringResource(R.string.my_objects_privacy_short), style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(start = TtSpacing.s1))
+        }
+    }
 }
 
 @Composable
@@ -238,56 +276,39 @@ private fun EmptyObjects(onAdd: () -> Unit) {
     }
 }
 
-/** Gallery card: the first photo big, a strip of the other photos, the name and whether it is ready. */
+/** Minimal gallery tile: one square photo, the name, and a small badge only while photos are missing. */
 @Composable
-private fun ObjectCard(store: MyObjectStore, o: MyObject, modifier: Modifier, onClick: () -> Unit) {
+private fun ObjectTile(store: MyObjectStore, o: MyObject, modifier: Modifier, onClick: () -> Unit) {
     val missing = MyObjectRules.MIN_PHOTOS - o.photoIds.size
     val status = if (missing > 0) pluralStringResource(R.plurals.my_object_needs_more, missing, missing) else stringResource(R.string.my_object_ready)
     val photos = pluralStringResource(R.plurals.my_object_photos, o.photoIds.size, o.photoIds.size)
     val cd = "${o.name}, $photos, $status"
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.clearAndSetSemantics { contentDescription = cd },
+    Column(
+        modifier.clip(MaterialTheme.shapes.large).clickable(role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = cd; role = Role.Button },
+        verticalArrangement = Arrangement.spacedBy(TtSpacing.s1),
     ) {
-        Column(Modifier.padding(TtSpacing.s2), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-            Box {
-                PhotoThumb(o.photoIds.firstOrNull()?.let { store.photoFile(o.id, it) }, Modifier.fillMaxWidth().aspectRatio(1f))
+        Box {
+            PhotoThumb(o.photoIds.firstOrNull()?.let { store.photoFile(o.id, it) }, Modifier.fillMaxWidth().aspectRatio(1f), MaterialTheme.shapes.large)
+            if (missing > 0) {
                 Text(
-                    if (missing > 0) stringResource(R.string.my_object_badge_more, missing) else stringResource(R.string.my_object_badge_ready),
-                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
-                    color = if (missing > 0) MaterialTheme.colorScheme.onTertiaryContainer else TtTheme.colors.onSuccess,
+                    stringResource(R.string.my_object_badge_more, missing),
+                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.align(Alignment.TopStart).padding(TtSpacing.s2)
-                        .background(if (missing > 0) MaterialTheme.colorScheme.tertiaryContainer else TtTheme.colors.success, CircleShape)
+                        .background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape)
                         .padding(horizontal = TtSpacing.s2, vertical = 2.dp),
                 )
             }
-            val rest = o.photoIds.drop(1)
-            if (rest.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-                    rest.take(3).forEach { pid -> PhotoThumb(store.photoFile(o.id, pid), Modifier.weight(1f).aspectRatio(1f)) }
-                    if (rest.size > 3) {
-                        Box(Modifier.weight(1f).aspectRatio(1f).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                            Text("+${rest.size - 3}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                        }
-                    } else repeat(3 - rest.size.coerceAtMost(3)) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-            Text(o.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = TtSpacing.s1))
-            Text(photos, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText, modifier = Modifier.padding(horizontal = TtSpacing.s1))
         }
+        Text(o.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
     }
 }
 
 /** A stored thumbnail, decoded off the main thread; a sage square while loading or when missing. */
 @Composable
-private fun PhotoThumb(file: File?, modifier: Modifier) {
+private fun PhotoThumb(file: File?, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.medium) {
     val bitmap by produceState<Bitmap?>(null, file?.path) {
         value = file?.let { f -> withContext(Dispatchers.IO) { BitmapFactory.decodeFile(f.path) } }
     }
-    val shape = MaterialTheme.shapes.medium
     Box(modifier.clip(shape).background(MaterialTheme.colorScheme.secondaryContainer, shape)) {
         bitmap?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }

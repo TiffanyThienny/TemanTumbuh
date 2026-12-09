@@ -15,28 +15,28 @@ package id.temantumbuh.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Base
-val TtBackground = Color(0xFFFFF5E9)          // warm cream
-val TtSurface = Color(0xFFFFFDF8)
-val TtSurfaceVariant = Color(0xFFF6EBDD)
-val TtNeutralContainer = Color(0xFFEFE5D8)
-val TtOnSurface = Color(0xFF493A32)
-val TtOnSurfaceVariant = Color(0xFF5A4A40)
-val TtMutedText = Color(0xFF6B5A4E)
-val TtBorder = Color(0xFFE8D9C6)              // decorative only
-val TtBorderStrong = Color(0xFF8A7767)
+val TtBackground = Color(0xFFF7F4EC)          // soft cream (TT-045)
+val TtSurface = Color(0xFFFFFEFA)
+val TtSurfaceVariant = Color(0xFFF0ECE1)
+val TtNeutralContainer = Color(0xFFE9E4D7)
+val TtOnSurface = Color(0xFF2F3B30)
+val TtOnSurfaceVariant = Color(0xFF56604F)
+val TtMutedText = Color(0xFF5E6356)
+val TtBorder = Color(0xFFE5E0D2)              // decorative only
+val TtBorderStrong = Color(0xFF858373)
 
 // Primary – Forest Green
-val TtPrimary = Color(0xFF2F7653)             // white text 5.47:1
-val TtPrimaryHover = Color(0xFF255F42)
+val TtPrimary = Color(0xFF4A704E)             // white text 5.65:1
+val TtPrimaryHover = Color(0xFF3F6143)
 val TtOnPrimary = Color(0xFFFFFFFF)
-val TtPrimaryContainer = Color(0xFFCFE5D5)
-val TtOnPrimaryContainer = Color(0xFF173D2A)
+val TtPrimaryContainer = Color(0xFFE1EAD9)
+val TtOnPrimaryContainer = Color(0xFF24402A)
 
 // Secondary – sage (Sage Green panels)
-val TtSecondary = Color(0xFF3E6B55)
+val TtSecondary = Color(0xFF527553)
 val TtOnSecondary = Color(0xFFFFFFFF)
-val TtSecondaryContainer = Color(0xFFDCE9D8)
-val TtOnSecondaryContainer = Color(0xFF173D2A)
+val TtSecondaryContainer = Color(0xFFDCE7D3)
+val TtOnSecondaryContainer = Color(0xFF24402A)
 
 // Tertiary – Soft Mustard
 val TtTertiary = Color(0xFF7A5A00)
@@ -73,13 +73,13 @@ val TtInfoContainer = Color(0xFFD9E8F2)
 val TtOnInfoContainer = Color(0xFF0F3354)
 
 // States
-val TtDisabledContainer = Color(0xFFEFE5D8)
-val TtDisabledText = Color(0xFF8A7767)
+val TtDisabledContainer = Color(0xFFE9E4D7)
+val TtDisabledText = Color(0xFF7D7B6C)
 val TtFocusRing = Color(0xFF2F6A8E)
-val TtInverseSurface = Color(0xFF493A32)
+val TtInverseSurface = Color(0xFF33433A)
 val TtInverseOnSurface = Color(0xFFFFFFFF)
-val TtInversePrimary = Color(0xFFCFE5D5)
-val TtScrim = Color(0xFF493A32)              // apply at 40% alpha
+val TtInversePrimary = Color(0xFFC9DCBF)
+val TtScrim = Color(0xFF2F3B30)              // apply at 40% alpha
 ```
 
 ### Theme.kt
@@ -280,28 +280,28 @@ Fonts: load Inter (dashboards) and Nunito via `next/font/google` and expose them
 
 :root {
   /* Base */
-  --tt-color-background: #fff5e9;
-  --tt-color-surface: #fffdf8;
-  --tt-color-surface-variant: #f6ebdd;
-  --tt-color-neutral-container: #efe5d8;
-  --tt-color-on-surface: #493a32;
-  --tt-color-on-surface-variant: #5a4a40;
-  --tt-color-muted: #6b5a4e;
-  --tt-color-border: #e8d9c6;          /* decorative only */
-  --tt-color-border-strong: #8a7767;   /* inputs, meaningful boundaries */
+  --tt-color-background: #f7f4ec;
+  --tt-color-surface: #fffefa;
+  --tt-color-surface-variant: #f0ece1;
+  --tt-color-neutral-container: #e9e4d7;
+  --tt-color-on-surface: #2f3b30;
+  --tt-color-on-surface-variant: #56604f;
+  --tt-color-muted: #5e6356;
+  --tt-color-border: #e5e0d2;          /* decorative only */
+  --tt-color-border-strong: #858373;   /* inputs, meaningful boundaries */
 
   /* Primary – Forest Green */
-  --tt-color-primary: #2f7653;
-  --tt-color-primary-hover: #255f42;
+  --tt-color-primary: #4a704e;
+  --tt-color-primary-hover: #3f6143;
   --tt-color-on-primary: #ffffff;
-  --tt-color-primary-container: #cfe5d5;
-  --tt-color-on-primary-container: #173d2a;
+  --tt-color-primary-container: #e1ead9;
+  --tt-color-on-primary-container: #24402a;
 
   /* Secondary – sage (Sage Green panels) */
-  --tt-color-secondary: #3e6b55;
+  --tt-color-secondary: #527553;
   --tt-color-on-secondary: #ffffff;
-  --tt-color-secondary-container: #dce9d8;
-  --tt-color-on-secondary-container: #173d2a;
+  --tt-color-secondary-container: #dce7d3;
+  --tt-color-on-secondary-container: #24402a;
 
   /* Tertiary – Soft Mustard */
   --tt-color-tertiary: #7a5a00;
@@ -335,12 +335,12 @@ Fonts: load Inter (dashboards) and Nunito via `next/font/google` and expose them
   --tt-color-on-info-container: #0f3354;
 
   /* States */
-  --tt-color-disabled-container: #efe5d8;
-  --tt-color-disabled-text: #8a7767;
+  --tt-color-disabled-container: #e9e4d7;
+  --tt-color-disabled-text: #858373;
   --tt-color-focus-ring: #2f6a8e;
-  --tt-color-inverse-surface: #493a32;
+  --tt-color-inverse-surface: #33433a;
   --tt-color-inverse-on-surface: #ffffff;
-  --tt-color-inverse-primary: #cfe5d5;
+  --tt-color-inverse-primary: #c9dcbf;
   --tt-color-scrim: rgb(73 58 50 / 0.4);
 
   /* Simulation label */

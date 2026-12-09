@@ -70,8 +70,6 @@ data class TraceLevel(
     val magnet: Boolean,
 ) {
     companion object {
-        /** Stars needed in a level to open the next one. */
-        const val STARS_TO_UNLOCK = 6
         val ALL = listOf(
             TraceLevel(1, TraceCategory.LINES, GuideStyle.THICK_DASHES, 0.09f, judgeDirection = false, judgeOrder = false, magnet = true),
             TraceLevel(2, TraceCategory.SHAPES, GuideStyle.DASHES, 0.075f, judgeDirection = false, judgeOrder = false, magnet = false),
@@ -83,9 +81,12 @@ data class TraceLevel(
         fun of(n: Int) = ALL[(n - 1).coerceIn(0, ALL.lastIndex)]
         fun forCategory(c: TraceCategory) = ALL.first { it.category == c }
 
-        /** Level 1 is always open; a later level opens with [STARS_TO_UNLOCK] stars in the level before it. */
-        fun isUnlocked(number: Int, starsInLevel: (Int) -> Int): Boolean =
-            number <= 1 || starsInLevel(number - 1) >= STARS_TO_UNLOCK
+        /**
+         * Level 1 is always open; every later level opens only when all levels before it are finished
+         * (every drawing done at least once). The same rule for every level, with no parent bypass.
+         */
+        fun isUnlocked(number: Int, levelDone: (Int) -> Boolean): Boolean =
+            (1 until number).all(levelDone)
     }
 }
 

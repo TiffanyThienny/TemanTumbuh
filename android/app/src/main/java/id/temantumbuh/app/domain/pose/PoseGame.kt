@@ -406,7 +406,50 @@ object Songs {
         bassRoots = listOf(48, 45, 41, 43),
     )
 
-    val ALL = listOf(GARDEN, ANIMALS, STARS)
+    /** "Robot Lucu": slow and stiff like a robot; easy windows and thresholds (55–70). */
+    val ROBOT = Song(
+        id = "robot", bpm = 88, level = SongLevel.EASY, totalBeats = 64,
+        steps = listOf(
+            DanceStep(PoseId.AIRPLANE, 8, 6, 800, 60),
+            DanceStep(PoseId.HANDS_UP, 16, 6, 800, 60),
+            DanceStep(PoseId.CLAP_UP, 24, 6, 600, 60),
+            DanceStep(PoseId.SQUAT, 32, 6, 600, 55),
+            DanceStep(PoseId.AIRPLANE, 40, 6, 800, 60),
+            DanceStep(PoseId.STORK, 48, 8, 1_500, 70),
+        ),
+        melody = listOf(
+            60, 0, 62, 0, 64, 0, 0, 0,
+            67, 67, 0, 64, 62, 0, 0, 0,
+            60, 0, 64, 0, 67, 0, 72, 0,
+            71, 0, 67, 0, 62, 0, 0, 0,
+        ),
+        bassRoots = listOf(48, 43, 45, 41),
+    )
+
+    /** "Pelangi Riang": medium tempo with a jump and a long balance (60–75). */
+    val RAINBOW = Song(
+        id = "rainbow", bpm = 100, level = SongLevel.MEDIUM, totalBeats = 64,
+        steps = listOf(
+            DanceStep(PoseId.STAR, 8, 5, 800, 65),
+            DanceStep(PoseId.HANDS_UP, 14, 5, 800, 65),
+            DanceStep(PoseId.SQUAT, 20, 5, 700, 60),
+            DanceStep(PoseId.JUMP, 26, 4, 0, 70),
+            DanceStep(PoseId.AIRPLANE, 31, 5, 800, 65),
+            DanceStep(PoseId.STORK, 37, 7, 2_000, 75),
+            DanceStep(PoseId.CLAP_UP, 45, 5, 600, 65),
+            DanceStep(PoseId.STAR, 51, 5, 800, 70),
+        ),
+        melody = listOf(
+            64, 67, 69, 72, 69, 0, 67, 0,
+            65, 64, 62, 64, 60, 0, 0, 0,
+            62, 64, 65, 69, 67, 0, 64, 0,
+            62, 60, 62, 64, 60, 0, 0, 0,
+        ),
+        bassRoots = listOf(48, 41, 43, 48),
+    )
+
+    /** At least five dances, from easy to lively. */
+    val ALL = listOf(GARDEN, ROBOT, ANIMALS, RAINBOW, STARS)
 }
 
 // ================================================================ judging

@@ -253,48 +253,57 @@ fun ChildProfileFormScreen(
                 description = stringResource(if (s.demoEnabled) R.string.child_not_found_demo else R.string.child_not_found),
                 actionLabel = stringResource(R.string.action_back), onAction = onBack,
             )
-            // TT-043: a friendlier form: a live avatar header, three numbered steps, a year grid (no sideways
-            // scrolling) and the save button fixed at the bottom within thumb reach.
+            // Human request 2026-12-09: a plain, minimal form with dropdowns: nickname, birth year (dropdown),
+            // learning needs (multi-select dropdown with "Lainnya…"), and the save button fixed at the bottom.
             else -> Column(Modifier.fillMaxSize().imePadding()) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(TtSpacing.screen)) {
                     ContentWidth {
                         Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s4)) {
-                            ChildFormHero(s.nickname, s.isEdit)
-                            FormStep(1, stringResource(R.string.child_step_name)) {
-                                TtTextField(
-                                    s.nickname, vm::setNickname, stringResource(R.string.field_nickname), required = true,
-                                    error = s.errors[CHILD_FIELD_NICKNAME]?.asString(),
-                                    helper = stringResource(R.string.child_counter, s.nickname.length, ChildProfileRules.NICKNAME_MAX),
-                                    imeAction = ImeAction.Done,
-                                )
-                            }
-                            FormStep(2, stringResource(R.string.field_birth_year) + " *", stringResource(R.string.child_step_year_hint)) {
-                                BirthYearGrid(
-                                    years = birthYearOptions(vm.currentYear, s.storedBirthYear),
-                                    currentYear = vm.currentYear,
+                            Text(stringResource(R.string.child_data_note), style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText)
+                            TtTextField(
+                                s.nickname, vm::setNickname, stringResource(R.string.field_nickname), required = true,
+                                error = s.errors[CHILD_FIELD_NICKNAME]?.asString(),
+                                helper = stringResource(R.string.child_counter, s.nickname.length, ChildProfileRules.NICKNAME_MAX),
+                                imeAction = ImeAction.Done,
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                                val years = birthYearOptions(vm.currentYear, s.storedBirthYear)
+                                val baby = stringResource(R.string.child_age_baby)
+                                TtDropdownField(
+                                    label = stringResource(R.string.field_birth_year),
+                                    options = years.map { y ->
+                                        val age = vm.currentYear - y
+                                        TtOption(y, "$y  (${if (age <= 0) baby else stringResource(R.string.child_age_short, age)})")
+                                    },
                                     selected = s.birthYear,
                                     onSelect = vm::setBirthYear,
+                                    required = true,
                                     error = s.errors[CHILD_FIELD_BIRTH_YEAR]?.asString(),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-                                if (s.ageNotice && s.birthYear == s.storedBirthYear) TtBanner(CHILD_AGE_NOTICE.asString(), BadgeTone.WARNING)
-                            }
-                            FormStep(3, stringResource(R.string.field_learning_needs), stringResource(R.string.child_step_needs_hint)) {
-                                LearningNeedsChipGroup(
-                                    options = learningNeedChips(s.needs),
-                                    selected = s.needs,
-                                    onToggle = vm::toggleNeed,
-                                    canAddCustom = s.needs.size < ChildProfileRules.NEEDS_MAX,
-                                    onAddCustom = { customOpen = true },
-                                    error = s.errors[CHILD_FIELD_NEEDS]?.asString(),
-                                    showLabel = false,
-                                )
-                            }
-                            if (!s.isEdit) {
-                                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                                    Box(Modifier.padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s1)) {
-                                        TtSwitchRow(stringResource(R.string.child_select_now), checked = s.selectAfterSave, onCheckedChange = vm::setSelectAfterSave)
-                                    }
+                                if (s.errors[CHILD_FIELD_BIRTH_YEAR] == null) {
+                                    Text(stringResource(R.string.child_step_year_hint), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText, modifier = Modifier.padding(start = TtSpacing.s4))
                                 }
+                            }
+                            if (s.ageNotice && s.birthYear == s.storedBirthYear) TtBanner(CHILD_AGE_NOTICE.asString(), BadgeTone.WARNING)
+                            val needLabels = s.needs.map { learningNeedLabel(it).asString() }
+                            TtMultiSelectField(
+                                label = stringResource(R.string.field_learning_needs),
+                                options = learningNeedChips(s.needs).map { TtOption(it, learningNeedLabel(it).asString()) },
+                                isSelected = { key -> s.needs.any { it.equals(key, ignoreCase = true) } },
+                                onToggle = vm::toggleNeed,
+                                summary = needLabels.joinToString(", "),
+                                summaryA11y = needLabels.joinToString(", ").ifEmpty { null },
+                                placeholder = stringResource(R.string.child_needs_placeholder),
+                                extraLabel = stringResource(R.string.child_need_other),
+                                extraEnabled = s.needs.size < ChildProfileRules.NEEDS_MAX,
+                                onExtra = { customOpen = true },
+                                error = s.errors[CHILD_FIELD_NEEDS]?.asString(),
+                                helper = stringResource(R.string.child_step_needs_hint),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (!s.isEdit) {
+                                TtSwitchRow(stringResource(R.string.child_select_now), checked = s.selectAfterSave, onCheckedChange = vm::setSelectAfterSave)
                             }
                             if (s.demoEnabled) TtBanner(stringResource(R.string.child_demo_note_short), BadgeTone.INFO)
                             s.message?.let { ErrorBanner(it) }
@@ -337,120 +346,6 @@ fun ChildProfileFormScreen(
             onConfirm = { vm.delete() },
             onDismiss = { confirmDelete = false },
         )
-    }
-}
-
-/** Header: a live avatar with the nickname's first letter, a short title and the privacy line. */
-@Composable
-private fun ChildFormHero(nickname: String, isEdit: Boolean) {
-    val cs = MaterialTheme.colorScheme
-    val initial = nickname.trim().firstOrNull()?.uppercaseChar()?.toString()
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s4)) {
-        Box(Modifier.size(72.dp).background(cs.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-            if (initial != null) Text(initial, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = cs.onPrimaryContainer)
-            else Icon(Icons.Filled.Face, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(40.dp))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-            Text(
-                if (isEdit) stringResource(R.string.child_form_hero_edit) else stringResource(R.string.child_form_hero_new),
-                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() },
-            )
-            Text(stringResource(R.string.child_data_note), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
-        }
-    }
-}
-
-/** One numbered step of the form. */
-@Composable
-private fun FormStep(number: Int, title: String, hint: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.large, color = cs.surface, border = BorderStroke(1.dp, cs.outlineVariant), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-                Box(Modifier.size(28.dp).background(cs.primary, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("$number", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = cs.onPrimary)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-                    if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
-                }
-            }
-            content()
-        }
-    }
-}
-
-/** Birth years as a 4-column grid with a short age under each year. */
-@Composable
-private fun BirthYearGrid(years: List<Int>, currentYear: Int, selected: Int?, onSelect: (Int) -> Unit, error: String?) {
-    val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-        years.chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-                row.forEach { y ->
-                    val isSelected = y == selected
-                    val age = currentYear - y
-                    val ageText = if (age <= 0) stringResource(R.string.child_age_baby) else stringResource(R.string.child_age_short, age)
-                    val state = if (isSelected) stringResource(R.string.child_state_selected) else stringResource(R.string.a11y_not_selected)
-                    Surface(
-                        selected = isSelected,
-                        onClick = { onSelect(y) },
-                        shape = MaterialTheme.shapes.medium,
-                        color = if (isSelected) cs.primary else cs.surface,
-                        contentColor = if (isSelected) cs.onPrimary else cs.onSurface,
-                        border = BorderStroke(1.dp, if (isSelected) cs.primary else TtTheme.colors.borderStrong),
-                        modifier = Modifier.weight(1f).heightIn(min = 56.dp).semantics { role = Role.RadioButton; stateDescription = state },
-                    ) {
-                        Column(Modifier.padding(vertical = TtSpacing.s2), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Text(y.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(ageText, style = MaterialTheme.typography.labelSmall, color = if (isSelected) cs.onPrimary else TtTheme.colors.mutedText)
-                        }
-                    }
-                }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-        if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = cs.error)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LearningNeedsChipGroup(
-    options: List<String>,
-    selected: List<String>,
-    onToggle: (String) -> Unit,
-    canAddCustom: Boolean,
-    onAddCustom: () -> Unit,
-    error: String?,
-    showLabel: Boolean = true,
-) {
-    val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-        if (showLabel) Text(stringResource(R.string.field_learning_needs), style = MaterialTheme.typography.labelLarge)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2),
-            verticalArrangement = Arrangement.spacedBy(TtSpacing.s2),
-        ) {
-            options.forEach { key ->
-                val isSelected = selected.any { it.equals(key, ignoreCase = true) }
-                TtFilterChip(
-                    label = learningNeedLabel(key).asString(),
-                    selected = isSelected,
-                    onClick = { onToggle(key) },
-                )
-            }
-            if (canAddCustom) {
-                TtFilterChip(
-                    label = "+ " + stringResource(R.string.child_need_other),
-                    selected = false,
-                    onClick = onAddCustom,
-                )
-            }
-        }
-        if (error != null) {
-            Text(error, style = MaterialTheme.typography.bodySmall, color = cs.error)
-        }
     }
 }
 

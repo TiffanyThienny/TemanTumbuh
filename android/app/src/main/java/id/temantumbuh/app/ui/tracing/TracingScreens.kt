@@ -100,7 +100,6 @@ import id.temantumbuh.app.ui.components.TtBanner
 import id.temantumbuh.app.ui.components.TtCard
 import id.temantumbuh.app.ui.components.TtPrimaryButton
 import id.temantumbuh.app.ui.components.TtSecondaryButton
-import id.temantumbuh.app.ui.components.TtSwitchRow
 import id.temantumbuh.app.ui.components.TtTextButton
 import id.temantumbuh.app.ui.components.TtTopBar
 import id.temantumbuh.app.ui.learning.TtsController
@@ -225,13 +224,11 @@ fun TracingHomeScreen(onBack: () -> Unit, onOpen: (TraceCategory) -> Unit) {
                     }
                     Text(stringResource(R.string.tracing_all_levels), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = TtSpacing.s2).semantics { heading() })
                     TraceLevel.ALL.forEach { level ->
-                        val prevStars = remember(version) { if (level.number > 1) progress.starsInLevel(level.number - 1) else 0 }
-                        LevelRow(level, unlocked[level] == true, statuses.getValue(level), prevStars, isCurrent = level == current) { onOpen(level.category) }
+                        val prev = if (level.number > 1) statuses.getValue(TraceLevel.of(level.number - 1)) else null
+                        LevelRow(level, unlocked[level] == true, statuses.getValue(level), prev, isCurrent = level == current) { onOpen(level.category) }
                     }
                     Spacer(Modifier.height(TtSpacing.s2))
                     TtBanner(stringResource(R.string.tracing_parent_note), BadgeTone.INFO)
-                    val all = remember(version) { progress.allUnlocked() }
-                    TtSwitchRow(stringResource(R.string.tracing_unlock_all), all, { progress.setAllUnlocked(it) }, description = stringResource(R.string.tracing_unlock_all_desc))
                 }
             }
         }
@@ -277,7 +274,7 @@ private fun ContinueCard(level: TraceLevel, st: LevelStatus, onClick: () -> Unit
 
 /** One calm row per level: a coloured picture tile, the name, progress, and a done tick or a lock. */
 @Composable
-private fun LevelRow(level: TraceLevel, unlocked: Boolean, st: LevelStatus, prevStars: Int, isCurrent: Boolean, onClick: () -> Unit) {
+private fun LevelRow(level: TraceLevel, unlocked: Boolean, st: LevelStatus, prev: LevelStatus?, isCurrent: Boolean, onClick: () -> Unit) {
     val look = levelLook(level.number)
     val figures = Figures.of(level.category)
     val cs = MaterialTheme.colorScheme
@@ -306,7 +303,7 @@ private fun LevelRow(level: TraceLevel, unlocked: Boolean, st: LevelStatus, prev
                     ThinProgress(st.tried.toFloat() / st.total, if (st.done) TtTheme.colors.success else cs.primary, cs.surfaceVariant)
                 } else {
                     Text(
-                        stringResource(R.string.tracing_locked, TraceLevel.STARS_TO_UNLOCK - prevStars.coerceAtMost(TraceLevel.STARS_TO_UNLOCK), level.number - 1),
+                        stringResource(R.string.tracing_locked, level.number - 1, prev?.tried ?: 0, prev?.total ?: 0),
                         style = MaterialTheme.typography.bodySmall, color = muted,
                     )
                 }

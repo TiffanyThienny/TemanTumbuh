@@ -292,7 +292,7 @@ private fun LearnCategoryCard(
                     Text(name, style = TtTypeA.tileTitle, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(countText, style = MaterialTheme.typography.bodySmall, color = palette.onContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.onContainer)
+                ArrowCircle()
             }
         }
     }
@@ -317,7 +317,10 @@ private fun CameraPracticeCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3),
         ) {
-            leading()
+            Box(
+                Modifier.size(TtSize.minTouch + TtSpacing.s3).background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium),
+                contentAlignment = Alignment.Center,
+            ) { leading() }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
                 Text(title, style = TtTypeA.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(description, style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText)
@@ -329,12 +332,20 @@ private fun CameraPracticeCard(
 
 @Composable
 private fun HubHeader(childName: String?, padded: Boolean = true) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = if (padded) TtSpacing.learningScreen else TtSpacing.s0).padding(top = TtSpacing.s5, bottom = TtSpacing.s1)) {
-        Text(stringResource(R.string.learn_title), style = TtTypeA.screenTitle, modifier = Modifier.semantics { heading() })
-        Text(
-            stringResource(R.string.learn_subtitle, childLabel(childName).asString()),
-            style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
-        )
+    // TT-045: a small bird mascot beside the title (decorative), as in reference design 1.
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = if (padded) TtSpacing.learningScreen else TtSpacing.s0).padding(top = TtSpacing.s5, bottom = TtSpacing.s1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.learn_title), style = TtTypeA.screenTitle, modifier = Modifier.semantics { heading() })
+            Text(
+                stringResource(R.string.learn_subtitle, childLabel(childName).asString()),
+                style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
+            )
+        }
+        Spacer(Modifier.width(TtSpacing.s2))
+        MascotBird(Modifier.size(KidArtSize.hubMascot))
     }
 }
 
@@ -927,25 +938,19 @@ fun LearningGlyph(glyph: String, modifier: Modifier = Modifier, baseSize: Float 
 
 @Composable
 private fun FeedbackText(f: Feedback, doneText: String) {
-    val tryAgain = stringResource(R.string.try_again_count)
-    val (text, icon) = when (f) {
+    // TT-045 (reference design 1): a mascot with a short cheer; the live region reads the title and the text.
+    val correct = when (f) {
         Feedback.NONE -> return
-        Feedback.CORRECT -> doneText to Icons.Filled.Star
-        Feedback.TRY_AGAIN -> tryAgain to Icons.Filled.Refresh
+        Feedback.CORRECT -> true
+        Feedback.TRY_AGAIN -> false
     }
-    val correct = f == Feedback.CORRECT
-    Surface(
-        color = if (correct) TtTheme.colors.successContainer else MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = if (correct) TtTheme.colors.onSuccessContainer else MaterialTheme.colorScheme.onTertiaryContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.widthIn(max = TtSize.contentMaxWidth).fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(TtSpacing.s3).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(TtIconSize.lg))
-            Spacer(Modifier.width(TtSpacing.s2))
-            Text(text, style = MaterialTheme.typography.titleSmall)
-        }
-    }
+    MascotCheer(
+        title = stringResource(if (correct) R.string.feedback_great else R.string.feedback_try_title),
+        text = if (correct) doneText else stringResource(R.string.try_again_count),
+        positive = correct,
+        modifier = Modifier.widthIn(max = TtSize.contentMaxWidth)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 // ================================================================ summaries

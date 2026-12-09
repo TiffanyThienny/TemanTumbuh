@@ -148,6 +148,9 @@ class PoseGameTest {
             assertEquals(song.steps.map { it.pose }.toSet().size > 3, true)
         }
         assertEquals(setOf(SongLevel.EASY, SongLevel.MEDIUM, SongLevel.LIVELY), Songs.ALL.map { it.level }.toSet())
+        // At least five dances with distinct ids (human request 2026-12-09).
+        assertTrue(Songs.ALL.size >= 5)
+        assertEquals(Songs.ALL.size, Songs.ALL.map { it.id }.toSet().size)
     }
 
     @Test

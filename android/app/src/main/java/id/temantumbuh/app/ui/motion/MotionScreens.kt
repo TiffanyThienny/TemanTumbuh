@@ -2,6 +2,14 @@ package id.temantumbuh.app.ui.motion
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -131,6 +139,8 @@ private fun poseCue(p: PoseId): Int = when (p) {
 private fun songTitle(s: Song): Int = when (s.id) {
     Songs.ANIMALS.id -> R.string.motion_song_animals
     Songs.STARS.id -> R.string.motion_song_stars
+    Songs.ROBOT.id -> R.string.motion_song_robot
+    Songs.RAINBOW.id -> R.string.motion_song_rainbow
     else -> R.string.motion_song_garden
 }
 
@@ -206,40 +216,110 @@ private fun MotionMenu(
     interrupted: Boolean,
     onStart: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val muted = TtTheme.colors.mutedText
     if (interrupted) TtBanner(stringResource(R.string.motion_interrupted), BadgeTone.INFO, live = true)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
-        DanceBuddy(PoseId.STAR, Modifier.size(96.dp))
-        Text(stringResource(R.string.motion_intro), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+
+    // 1. What this is, in one line, with Tumbu.
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = cs.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(TtSpacing.s4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+            DanceBuddy(PoseId.STAR, Modifier.size(76.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                Text(stringResource(R.string.motion_hero_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = cs.onSecondaryContainer)
+                Text(stringResource(R.string.motion_hero_sub), style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
+            }
+        }
     }
-    TtBanner(stringResource(R.string.motion_safety), BadgeTone.WARNING)
-    TtBanner(stringResource(R.string.motion_privacy), BadgeTone.INFO)
-    Text(stringResource(R.string.motion_choose_song), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-    Songs.ALL.forEach { s ->
-        val isSelected = s.id == chosen.id
-        TtCard(
-            onClick = { onSelect(s) },
-            color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-            modifier = if (isSelected) Modifier.border(BorderStroke(TtBorderWidth.strong, MaterialTheme.colorScheme.primary), MaterialTheme.shapes.large) else Modifier,
-        ) {
-            Row(
-                Modifier.semantics(mergeDescendants = true) { selected = isSelected },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3),
-            ) {
-                DanceBuddy(s.steps.first().pose, Modifier.size(56.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-                    Text(stringResource(songTitle(s)), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(R.string.motion_song_meta, stringResource(levelName(s.level)), (s.durationMs / 1000).toInt(), s.steps.size),
-                        style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
-                    )
+
+    // 2. How to play: three short numbered steps.
+    Text(stringResource(R.string.motion_how_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+    TtCard {
+        Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+            listOf(R.string.motion_how_1, R.string.motion_how_2, R.string.motion_how_3).forEachIndexed { i, res ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+                    Box(Modifier.size(28.dp).background(cs.primary, CircleShape), contentAlignment = Alignment.Center) {
+                        Text("${i + 1}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = cs.onPrimary)
+                    }
+                    Text(stringResource(res), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 }
             }
         }
     }
-    TtSwitchRow(stringResource(R.string.motion_music), music, onMusic)
-    TtSwitchRow(stringResource(R.string.motion_voice), voice, onVoice)
-    TtPrimaryButton(stringResource(R.string.motion_start), onStart, Modifier.fillMaxWidth())
+
+    // 3. Pick a song (one choice, like radio buttons).
+    Text(
+        stringResource(R.string.motion_choose_song_n, Songs.ALL.size),
+        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = TtSpacing.s1).semantics { heading() },
+    )
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+        Songs.ALL.forEach { s -> SongRow(s, s.id == chosen.id) { onSelect(s) } }
+    }
+
+    // 4. The moves of the chosen song, so the parent can show them to the child first.
+    Text(
+        stringResource(R.string.motion_moves_title, stringResource(songTitle(chosen))),
+        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = TtSpacing.s1).semantics { heading() },
+    )
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+        chosen.steps.forEachIndexed { i, step ->
+            Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                Box(Modifier.size(64.dp).background(cs.surfaceVariant, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
+                    DanceBuddy(step.pose, Modifier.size(52.dp))
+                }
+                Text(
+                    "${i + 1}. ${stringResource(poseName(step.pose))}",
+                    style = MaterialTheme.typography.labelSmall, color = muted, textAlign = TextAlign.Center, maxLines = 2,
+                )
+            }
+        }
+    }
+
+    // 5. Sound, start, privacy.
+    TtCard {
+        TtSwitchRow(stringResource(R.string.motion_music), music, onMusic)
+        TtSwitchRow(stringResource(R.string.motion_voice), voice, onVoice)
+    }
+    TtPrimaryButton(stringResource(R.string.motion_start), onStart, Modifier.fillMaxWidth(), leadingIcon = Icons.Filled.PlayArrow)
+    Row(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2), verticalAlignment = Alignment.Top) {
+        Icon(Icons.Filled.Lock, contentDescription = null, tint = muted, modifier = Modifier.size(16.dp).padding(top = 2.dp))
+        Text(stringResource(R.string.motion_privacy), style = MaterialTheme.typography.bodySmall, color = muted)
+    }
+}
+
+/** One song choice: Tumbu doing the first move, the name, level and length, and a radio mark. */
+@Composable
+private fun SongRow(s: Song, isSelected: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val tone = when (s.level) { SongLevel.EASY -> BadgeTone.SUCCESS; SongLevel.MEDIUM -> BadgeTone.WARNING; SongLevel.LIVELY -> BadgeTone.INFO }
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = if (isSelected) cs.primaryContainer else cs.surface,
+        border = BorderStroke(if (isSelected) TtBorderWidth.strong else TtBorderWidth.hairline, if (isSelected) cs.primary else cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth().selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick),
+    ) {
+        Row(Modifier.padding(TtSpacing.s3), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+            Box(Modifier.size(52.dp).background(if (isSelected) cs.surface else cs.surfaceVariant, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
+                DanceBuddy(s.steps.first().pose, Modifier.size(44.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                Text(stringResource(songTitle(s)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                    TtBadge(stringResource(levelName(s.level)), tone)
+                    Text(
+                        stringResource(R.string.motion_song_meta_short, (s.durationMs / 1000).toInt(), s.steps.size),
+                        style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText,
+                    )
+                }
+            }
+            if (isSelected) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = cs.primary, modifier = Modifier.size(24.dp))
+            } else {
+                Box(Modifier.size(22.dp).border(BorderStroke(2.dp, cs.outline), CircleShape))
+            }
+        }
+    }
 }
 
 // ================================================================ dance

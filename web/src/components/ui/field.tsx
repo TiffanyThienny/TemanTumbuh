@@ -14,7 +14,7 @@ export const CONTROL =
   "transition-[border-color,box-shadow] duration-(--tt-motion-fast) ease-standard " +
   "hover:border-on-surface-variant focus-visible:border-focus-ring " +
   "disabled:cursor-not-allowed disabled:border-disabled-container disabled:bg-disabled-container disabled:text-disabled-text " +
-  "read-only:bg-surface-variant " +
+  "[&[readonly]]:bg-surface-variant " +
   "aria-[invalid=true]:border-2 aria-[invalid=true]:border-error";
 
 interface FieldShellProps {

@@ -16,7 +16,7 @@ The COCO detector (ADR 0020) knows 80 fixed classes. Parents want the app to rec
     - the same result stays stable for a short time.
 
     Otherwise nothing is claimed.
-- **Limits:** at most 20 objects and 10 photos per object. An object is used only once it has at least 3 photos.
+- **Limits:** at most 100 objects (raised from 20 at the human's request on 2026-12-09, TT-045) and 10 photos per object. An object is used only once it has at least 3 photos.
 - **Privacy:**
   - Photos are taken only from the centre square of the camera, or chosen from the gallery.
   - Only small thumbnails (≤ 256 px JPEG) and embeddings are kept, in app-private storage. They are never sent to the backend and are not part of backups (app-private files).

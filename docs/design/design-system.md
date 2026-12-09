@@ -8,39 +8,39 @@ Scope of this version: light theme only. A dark theme is not defined yet. Do not
 
 ## 1. Color tokens
 
-Brand palette (ADR 0016):
+Brand palette (ADR 0016, soft sage revision TT-045 on 2026-12-09 at the human's request: calmer sage greens and a neutral cream, from the reference designs):
 
 | Name | Hex | Role |
 |---|---|---|
-| Forest Green | #2F7653 | `primary`: main buttons, links, active navigation |
-| Warm Cream | #FFF5E9 | `background`: page/app background |
-| Sage Green | #DCE9D8 | `secondaryContainer`: secondary cards and panels |
+| Soft Forest Sage | #4A704E | `primary`: main buttons, links, active navigation |
+| Soft Cream | #F7F4EC | `background`: page/app background |
+| Sage Green | #DCE7D3 | `secondaryContainer`: secondary cards and panels |
 | Soft Terracotta | #E99A78 | `accentDecor`: illustrations and decoration only (never text, never the only cue) |
 | Soft Mustard | #F2CC78 | `tertiaryContainer`: highlights, statistic accents, "Simulasi AI" label |
-| Warm Cocoa | #493A32 | `onSurface`: main text |
+| Deep Sage Ink | #2F3B30 | `onSurface`: main text |
 
 Pastel and brand fills are containers. Darker shades carry text, icons and solid buttons so that WCAG AA holds on cream. Red is reserved for errors and destructive actions. No decorative gradients on text or controls.
 
 | Token | Hex | Use |
 |---|---|---|
-| background | #FFF5E9 | App/page background (Warm Cream) |
-| surface | #FFFDF8 | Cards, sheets, inputs, table body |
-| surfaceVariant | #F6EBDD | Table header, sections, idle chips |
-| neutralContainer | #EFE5D8 | Neutral badges (DRAFT, CANCELLED…) |
-| onBackground / onSurface | #493A32 | Main text (Warm Cocoa) |
-| onSurfaceVariant | #5A4A40 | Text on surfaceVariant |
-| mutedText | #6B5A4E | Secondary text, helper text, captions |
-| border | #E8D9C6 | Decorative dividers only |
-| borderStrong | #8A7767 | Input outlines, meaningful boundaries (≥3:1) |
-| primary | #2F7653 | Primary buttons, links, active nav (Forest Green) |
-| primaryHover / pressed | #255F42 | Hover/pressed for primary |
+| background | #F7F4EC | App/page background (Warm Cream) |
+| surface | #FFFEFA | Cards, sheets, inputs, table body |
+| surfaceVariant | #F0ECE1 | Table header, sections, idle chips |
+| neutralContainer | #E9E4D7 | Neutral badges (DRAFT, CANCELLED…) |
+| onBackground / onSurface | #2F3B30 | Main text (Warm Cocoa) |
+| onSurfaceVariant | #56604F | Text on surfaceVariant |
+| mutedText | #5E6356 | Secondary text, helper text, captions |
+| border | #E5E0D2 | Decorative dividers only |
+| borderStrong | #858373 | Input outlines, meaningful boundaries (≥3:1) |
+| primary | #4A704E | Primary buttons, links, active nav (Forest Green) |
+| primaryHover / pressed | #3F6143 | Hover/pressed for primary |
 | onPrimary | #FFFFFF | Text on primary |
-| primaryContainer | #CFE5D5 | Selected chips, active nav pill, highlight cards |
-| onPrimaryContainer | #173D2A | Text on primaryContainer |
-| secondary | #3E6B55 | Secondary solid accents (sage, dark) |
+| primaryContainer | #E1EAD9 | Selected chips, active nav pill, highlight cards |
+| onPrimaryContainer | #24402A | Text on primaryContainer |
+| secondary | #527553 | Secondary solid accents (sage, dark) |
 | onSecondary | #FFFFFF | |
-| secondaryContainer | #DCE9D8 | Secondary cards and panels (Sage Green) |
-| onSecondaryContainer | #173D2A | Text on secondaryContainer |
+| secondaryContainer | #DCE7D3 | Secondary cards and panels (Sage Green) |
+| onSecondaryContainer | #24402A | Text on secondaryContainer |
 | tertiary | #7A5A00 | Mustard-family text/icons, simulation border |
 | onTertiary | #FFFFFF | |
 | tertiaryContainer | #F2CC78 | Highlights, statistic accents, "Simulasi AI" label (Soft Mustard) |
@@ -66,84 +66,84 @@ Pastel and brand fills are containers. Darker shades carry text, icons and solid
 | onInfo | #FFFFFF | |
 | infoContainer | #D9E8F2 | REFUNDED/COMPLETED badges, info banner |
 | onInfoContainer | #0F3354 | |
-| disabledContainer | #EFE5D8 | Disabled button/input fill |
-| disabledText | #8A7767 | Disabled labels |
+| disabledContainer | #E9E4D7 | Disabled button/input fill |
+| disabledText | #858373 | Disabled labels |
 | focusRing | #2F6A8E | 2px focus outline, 2px offset |
-| inverseSurface | #493A32 | Snackbar/toast, tooltips |
+| inverseSurface | #33433A | Snackbar/toast, tooltips |
 | inverseOnSurface | #FFFFFF | |
-| inversePrimary | #CFE5D5 | Action text on inverseSurface |
-| scrim | #493A32 @ 40% | Dialog/bottom-sheet backdrop |
+| inversePrimary | #C9DCBF | Action text on inverseSurface |
+| scrim | #2F3B30 @ 40% | Dialog/bottom-sheet backdrop |
 
-### Computed contrast ratios (WCAG 2.x relative luminance, computed with Node.js, 2026-11-21)
+### Computed contrast ratios (WCAG 2.x relative luminance, recomputed with Python for the soft sage revision, TT-045, 2026-12-09)
 
 Thresholds: body text ≥ 4.5:1; large text (≥18pt / ≥14pt bold) and icons/UI boundaries ≥ 3:1.
 
 | Foreground | Background | Ratio | Result |
 |---|---|---|---|
-| onSurface #493A32 | background #FFF5E9 | 10.07 | AA body |
-| onSurface #493A32 | surface #FFFDF8 | 10.68 | AA body |
-| onSurface #493A32 | surfaceVariant #F6EBDD | 9.22 | AA body |
-| onSurface #493A32 | neutralContainer #EFE5D8 | 8.72 | AA body |
-| onSurface #493A32 | secondaryContainer #DCE9D8 | 8.63 | AA body |
-| onSurface #493A32 | tertiaryContainer #F2CC78 | 7.07 | AA body |
-| onSurface #493A32 | accentDecor #E99A78 | 4.84 | AA body (decor fill with text is allowed) |
-| onSurfaceVariant #5A4A40 | surfaceVariant | 7.17 | AA body |
-| mutedText #6B5A4E | background | 6.10 | AA body |
-| mutedText #6B5A4E | surface | 6.46 | AA body |
-| mutedText #6B5A4E | surfaceVariant | 5.58 | AA body |
-| mutedText #6B5A4E | neutralContainer | 5.28 | AA body |
-| mutedText #6B5A4E | secondaryContainer | 5.22 | AA body |
-| mutedText #6B5A4E | #FFFFFF | 6.57 | AA body |
-| borderStrong #8A7767 | surface | 4.20 | ≥3:1 UI boundary |
-| borderStrong #8A7767 | background | 3.97 | ≥3:1 UI boundary |
-| borderStrong #8A7767 | surfaceVariant | 3.63 | ≥3:1 UI boundary |
-| border #E8D9C6 | surface | 1.36 | Decorative only |
-| onPrimary #FFFFFF | primary #2F7653 | 5.47 | AA body |
-| onPrimary #FFFFFF | primaryHover #255F42 | 7.52 | AA body |
-| primary #2F7653 (text) | background | 5.08 | AA body |
-| primary #2F7653 (text) | surface | 5.38 | AA body |
-| primary #2F7653 (text) | surfaceVariant | 4.65 | AA body |
-| primary #2F7653 (text) | primaryContainer #CFE5D5 | 4.12 | FAIL body: use onPrimaryContainer |
-| primary #2F7653 (text) | secondaryContainer #DCE9D8 | 4.35 | FAIL body: use onSecondaryContainer |
-| onPrimaryContainer #173D2A | primaryContainer | 9.11 | AA body |
-| onSecondaryContainer #173D2A | secondaryContainer | 9.61 | AA body |
-| onSecondary #FFFFFF | secondary #3E6B55 | 6.11 | AA body |
-| secondary #3E6B55 (text) | background | 5.67 | AA body |
+| onSurface #2F3B30 | background #F7F4EC | 10.68 | AA body |
+| onSurface #2F3B30 | surface #FFFEFA | 11.63 | AA body |
+| onSurface #2F3B30 | surfaceVariant #F0ECE1 | 9.94 | AA body |
+| onSurface #2F3B30 | neutralContainer #E9E4D7 | 9.25 | AA body |
+| onSurface #2F3B30 | secondaryContainer #DCE7D3 | 9.17 | AA body |
+| onSurface #2F3B30 | tertiaryContainer #F2CC78 | 7.65 | AA body |
+| onSurface #2F3B30 | accentDecor #E99A78 | 5.23 | AA body |
+| onSurfaceVariant #56604F | surfaceVariant | 5.59 | AA body |
+| mutedText #5E6356 | background | 5.63 | AA body |
+| mutedText #5E6356 | surface | 6.13 | AA body |
+| mutedText #5E6356 | surfaceVariant | 5.24 | AA body |
+| mutedText #5E6356 | neutralContainer | 4.87 | AA body |
+| mutedText #5E6356 | secondaryContainer | 4.83 | AA body |
+| mutedText #5E6356 | #FFFFFF | 6.19 | AA body |
+| borderStrong #858373 | surface | 3.79 | ≥3:1 UI boundary |
+| borderStrong #858373 | background | 3.48 | ≥3:1 UI boundary |
+| borderStrong #858373 | surfaceVariant | 3.24 | ≥3:1 UI boundary |
+| border #E5E0D2 | surface | 1.31 | Decorative only |
+| onPrimary #FFFFFF | primary #4A704E | 5.65 | AA body |
+| onPrimary #FFFFFF | primaryHover #3F6143 | 6.99 | AA body |
+| primary #4A704E (text) | background | 5.14 | AA body |
+| primary #4A704E (text) | surface | 5.60 | AA body |
+| primary #4A704E (text) | surfaceVariant | 4.78 | AA body |
+| primary #4A704E (text) | primaryContainer #E1EAD9 | 4.56 | AA body |
+| primary #4A704E (text) | secondaryContainer #DCE7D3 | 4.41 | FAIL body: use the on-container colour |
+| onPrimaryContainer #24402A | primaryContainer | 9.22 | AA body |
+| onSecondaryContainer #24402A | secondaryContainer | 8.91 | AA body |
+| onSecondary #FFFFFF | secondary #527553 | 5.21 | AA body |
+| secondary #527553 (text) | background | 4.74 | AA body |
 | onTertiary #FFFFFF | tertiary #7A5A00 | 6.38 | AA body |
-| tertiary #7A5A00 (text) | background | 5.92 | AA body |
-| tertiary #7A5A00 (border) | tertiaryContainer #F2CC78 | 4.16 | ≥3:1 boundary |
+| tertiary #7A5A00 (text) | background | 5.81 | AA body |
+| tertiary #7A5A00 (border) | tertiaryContainer #F2CC78 | 4.16 | ≥3:1 UI boundary |
 | onTertiaryContainer #4A3600 | tertiaryContainer | 7.52 | AA body |
 | onAccent #FFFFFF | accent #A5492A | 5.86 | AA body |
-| accent #A5492A (text) | background | 5.43 | AA body |
-| accent #A5492A (text) | surface | 5.76 | AA body |
+| accent #A5492A (text) | background | 5.33 | AA body |
+| accent #A5492A (text) | surface | 5.80 | AA body |
 | onAccentContainer #5A2410 | accentContainer #F8DCCD | 9.51 | AA body |
 | onAccentContainer #5A2410 | accentDecor #E99A78 | 5.52 | AA body |
-| accentDecor #E99A78 | background | 2.08 | Decorative only, never a boundary or text |
-| tertiaryContainer #F2CC78 | background | 1.42 | Fill only |
+| accentDecor #E99A78 | background | 2.04 | Decorative only, never a boundary or text |
+| tertiaryContainer #F2CC78 | background | 1.40 | Fill only |
 | onError #FFFFFF | error #B3261E | 6.54 | AA body |
-| error #B3261E (text) | background | 6.07 | AA body |
-| error #B3261E (text) | surface | 6.43 | AA body |
+| error #B3261E (text) | background | 5.95 | AA body |
+| error #B3261E (text) | surface | 6.48 | AA body |
 | error #B3261E (text) | errorContainer #F9DEDC | 5.14 | AA body |
 | onErrorContainer #601410 | errorContainer | 10.29 | AA body |
 | onSuccess #FFFFFF | success #1F7A44 | 5.35 | AA body |
-| success #1F7A44 (text) | background | 4.96 | AA body |
+| success #1F7A44 (text) | background | 4.87 | AA body |
 | onSuccessContainer #0E3B20 | successContainer #D3EEDC | 10.23 | AA body |
 | onWarning #FFFFFF | warning #8A5A00 | 5.93 | AA body |
-| warning #8A5A00 (text) | background | 5.50 | AA body |
+| warning #8A5A00 (text) | background | 5.39 | AA body |
 | onWarningContainer #4A3000 | warningContainer #FCE8B8 | 10.14 | AA body |
 | onInfo #FFFFFF | info #2F6A8E | 5.88 | AA body |
-| info #2F6A8E (text) | background | 5.45 | AA body |
-| info #2F6A8E (text) | infoContainer #D9E8F2 | 4.69 | AA body (prefer onInfoContainer) |
+| info #2F6A8E (text) | background | 5.35 | AA body |
+| info #2F6A8E (text) | infoContainer #D9E8F2 | 4.69 | AA body |
 | onInfoContainer #0F3354 | infoContainer | 10.34 | AA body |
-| disabledText #8A7767 | disabledContainer #EFE5D8 | 3.43 | Disabled (WCAG-exempt), still ≥3:1 |
-| focusRing #2F6A8E | background | 5.45 | ≥3:1 focus indicator |
-| focusRing #2F6A8E | surface | 5.78 | ≥3:1 focus indicator |
-| inverseOnSurface #FFFFFF | inverseSurface #493A32 | 10.86 | AA body |
-| inversePrimary #CFE5D5 | inverseSurface #493A32 | 8.18 | AA body |
+| disabledText #858373 | disabledContainer #E9E4D7 | 3.01 | Disabled (WCAG-exempt), still ≥3:1 |
+| focusRing #2F6A8E | background | 5.35 | ≥3:1 UI boundary |
+| focusRing #2F6A8E | surface | 5.82 | ≥3:1 UI boundary |
+| inverseOnSurface #FFFFFF | inverseSurface #2F3B30 | 11.74 | AA body |
+| inversePrimary #E1EAD9 | inverseSurface #2F3B30 | 9.49 | AA body |
 
 Rules:
 - Text on a container always uses its `onXContainer` token. Never put `primary` text on `primaryContainer` (4.12) or on Sage `secondaryContainer` (4.35).
-- Fills (#CFE5D5, #DCE9D8, #F2CC78, #F8DCCD, #E99A78) have little contrast against cream, so a container card on the background needs elevation 1 or a `border` stroke for shape, plus text that carries meaning.
+- Fills (#E1EAD9, #DCE7D3, #F2CC78, #F8DCCD, #E99A78) have little contrast against cream, so a container card on the background needs elevation 1 or a `border` stroke for shape, plus text that carries meaning.
 - `border` is decorative. Inputs, checkboxes, toggles and anything users must perceive use `borderStrong`.
 - Status is never shown by colour alone: badges carry a text label, state changes carry an icon or text.
 - Use a colour for one function only: one primary button style, one destructive style, one link style across both platforms.
@@ -192,7 +192,7 @@ Spacing (4-pt): `space-0` 0, `1` 4, `2` 8, `3` 12, `4` 16, `5` 20, `6` 24, `8` 3
 
 Radius: `xs` 4 (table row focus, small tags), `sm` 8 (tooltips, menus), `md` 12 (buttons, inputs, selects), `lg` 16 (cards), `xl` 24 (dialogs, bottom sheets, learning tiles), `full` 9999 (chips, badges, avatars, FAB).
 
-Elevation (shadow color Warm Cocoa #493A32; soft and sparse: one level per surface, no stacked shadows):
+Elevation (shadow color Warm Cocoa #2F3B30; soft and sparse: one level per surface, no stacked shadows):
 | Level | Web box-shadow | Compose `shadowElevation` | Use |
 |---|---|---|---|
 | 0 | none | 0.dp | Flat sections, table |
@@ -226,11 +226,11 @@ Layout breakpoints (web): `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1440. 
 ### Buttons
 | Variant | Fill | Text | Border | Use |
 |---|---|---|---|---|
-| Primary | primary #2F7653 (hover/pressed #255F42) | onPrimary | none | One main action per view |
-| Secondary | surface | primary #2F7653 | 1px borderStrong | Alternative action |
+| Primary | primary #4A704E (hover/pressed #3F6143) | onPrimary | none | One main action per view |
+| Secondary | surface | primary #4A704E | 1px borderStrong | Alternative action |
 | Tonal (Android optional) | primaryContainer | onPrimaryContainer | none | Chip-like soft actions |
 | Destructive | error #B3261E (hover/pressed onErrorContainer #601410, white text 13.08:1) | onError | none | Delete, reject, cancel booking |
-| Ghost / Text | transparent | primary #2F7653 (the one link style on both platforms) | none | Low-emphasis, table row actions |
+| Ghost / Text | transparent | primary #4A704E (the one link style on both platforms) | none | Low-emphasis, table row actions |
 
 - Height: 48 (Android min touch 48dp), web 40 (36 compact in tables). Learning controls: 64+ (see §6).
 - Padding horizontal 20; radius `md` 12; label `labelLarge`; optional 20px leading icon, gap 8.

@@ -1,30 +1,30 @@
 @import "tailwindcss";
 
-/* Tokens: docs/design/tokens.md (source of truth: docs/design/design-system.md). Warm Nature (ADR 0016). Light theme only. */
+/* Tokens: docs/design/tokens.md (source of truth: docs/design/design-system.md). Warm Nature, soft sage revision (ADR 0016 amendment, TT-045). Light theme only. */
 :root {
   /* Base */
-  --tt-color-background: #fff5e9;
-  --tt-color-surface: #fffdf8;
-  --tt-color-surface-variant: #f6ebdd;
-  --tt-color-neutral-container: #efe5d8;
-  --tt-color-on-surface: #493a32;
-  --tt-color-on-surface-variant: #5a4a40;
-  --tt-color-muted: #6b5a4e;
-  --tt-color-border: #e8d9c6; /* decorative only */
-  --tt-color-border-strong: #8a7767; /* inputs, meaningful boundaries */
+  --tt-color-background: #f7f4ec;
+  --tt-color-surface: #fffefa;
+  --tt-color-surface-variant: #f0ece1;
+  --tt-color-neutral-container: #e9e4d7;
+  --tt-color-on-surface: #2f3b30;
+  --tt-color-on-surface-variant: #56604f;
+  --tt-color-muted: #5e6356;
+  --tt-color-border: #e5e0d2; /* decorative only */
+  --tt-color-border-strong: #858373; /* inputs, meaningful boundaries */
 
   /* Primary - Forest Green */
-  --tt-color-primary: #2f7653;
-  --tt-color-primary-hover: #255f42;
+  --tt-color-primary: #4a704e;
+  --tt-color-primary-hover: #3f6143;
   --tt-color-on-primary: #ffffff;
-  --tt-color-primary-container: #cfe5d5;
-  --tt-color-on-primary-container: #173d2a;
+  --tt-color-primary-container: #e1ead9;
+  --tt-color-on-primary-container: #24402a;
 
   /* Secondary - sage (Sage Green panels) */
-  --tt-color-secondary: #3e6b55;
+  --tt-color-secondary: #527553;
   --tt-color-on-secondary: #ffffff;
-  --tt-color-secondary-container: #dce9d8;
-  --tt-color-on-secondary-container: #173d2a;
+  --tt-color-secondary-container: #dce7d3;
+  --tt-color-on-secondary-container: #24402a;
 
   /* Tertiary - Soft Mustard */
   --tt-color-tertiary: #7a5a00;
@@ -58,13 +58,13 @@
   --tt-color-on-info-container: #0f3354;
 
   /* States */
-  --tt-color-disabled-container: #efe5d8;
-  --tt-color-disabled-text: #8a7767;
+  --tt-color-disabled-container: #e9e4d7;
+  --tt-color-disabled-text: #7d7b6c;
   --tt-color-focus-ring: #2f6a8e;
-  --tt-color-inverse-surface: #493a32;
+  --tt-color-inverse-surface: #33433a;
   --tt-color-inverse-on-surface: #ffffff;
-  --tt-color-inverse-primary: #cfe5d5;
-  --tt-color-scrim: rgb(73 58 50 / 0.4);
+  --tt-color-inverse-primary: #c9dcbf;
+  --tt-color-scrim: rgb(47 59 48 / 0.4);
 
   /* Simulation label */
   --tt-color-simulation-container: var(--tt-color-tertiary-container);
@@ -83,10 +83,10 @@
   --tt-radius-xl: 24px;
   --tt-radius-full: 9999px;
 
-  /* Elevation (Warm Cocoa shadow colour) */
-  --tt-shadow-1: 0 1px 2px rgb(73 58 50 / 0.08), 0 1px 3px rgb(73 58 50 / 0.06);
-  --tt-shadow-2: 0 2px 6px rgb(73 58 50 / 0.1);
-  --tt-shadow-3: 0 8px 24px rgb(73 58 50 / 0.16);
+  /* Elevation (deep sage shadow colour) */
+  --tt-shadow-1: 0 1px 2px rgb(47 59 48 / 0.08), 0 1px 3px rgb(47 59 48 / 0.06);
+  --tt-shadow-2: 0 2px 6px rgb(47 59 48 / 0.1);
+  --tt-shadow-3: 0 8px 24px rgb(47 59 48 / 0.16);
 
   /* Spacing (4-pt) */
   --tt-space-1: 4px;

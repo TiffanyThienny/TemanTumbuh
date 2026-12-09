@@ -24,25 +24,37 @@ export function Card({
   actions,
   className,
   variant = "surface",
+  icon,
 }: {
   title?: ReactNode;
   children: ReactNode;
   actions?: ReactNode;
   className?: string;
-  /** surface (default), sage = secondaryContainer panel, highlight = primaryContainer. Containers keep a border for shape on cream. */
-  variant?: "surface" | "sage" | "highlight";
+  /** surface (default), sage = secondaryContainer panel, highlight = primaryContainer, deep = inverse surface (charts). */
+  variant?: "surface" | "sage" | "highlight" | "deep";
+  /** Optional outline icon before the title (20px). */
+  icon?: string;
 }) {
   const tone =
     variant === "sage"
-      ? "bg-secondary-container text-on-secondary-container border border-border"
+      ? "bg-secondary-container text-on-secondary-container"
       : variant === "highlight"
-        ? "bg-primary-container text-on-primary-container border border-border"
-        : "bg-surface border border-border shadow-1";
+        ? "bg-primary-container text-on-primary-container"
+        : variant === "deep"
+          ? "bg-inverse-surface text-inverse-on-surface"
+          : "bg-surface border border-border shadow-1";
   return (
     <section className={`min-w-0 rounded-xl p-5 ${tone} ${className ?? ""}`}>
       {title || actions ? (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          {title ? <h2 className="font-friendly text-lg leading-7 font-bold">{title}</h2> : <span />}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          {title ? (
+            <h2 className="flex items-center gap-2 font-friendly text-base leading-6 font-bold">
+              {icon ? <Icon name={icon} size={18} className="shrink-0 opacity-80" /> : null}
+              {title}
+            </h2>
+          ) : (
+            <span />
+          )}
           {actions}
         </div>
       ) : null}
@@ -78,8 +90,10 @@ const ICON_TONES: Record<string, StatTone> = {
 };
 
 /**
- * Statistic card (design-system: displaySmall number). When `value` is null/undefined/"" the card
- * says so explicitly ("Data tidak tersedia") instead of showing 0 or an invented number.
+ * Statistic card (TT-045 compact revision): icon tile on the left, label and number on the right, an
+ * optional short chip and one-line hint. `highlight` fills the card with the sage container (one per row).
+ * When `value` is null/undefined/"" the card says so explicitly ("Data tidak tersedia") instead of
+ * showing 0 or an invented number.
  */
 export function StatCard({
   label,
@@ -88,6 +102,8 @@ export function StatCard({
   icon,
   unavailableReason,
   tone,
+  chip,
+  highlight = false,
 }: {
   label: string;
   value: ReactNode | null | undefined;
@@ -97,40 +113,57 @@ export function StatCard({
   unavailableReason?: string;
   /** Icon tile colour; defaults by icon. */
   tone?: StatTone;
+  /** Short pill next to the number (a few words). */
+  chip?: ReactNode;
+  /** Filled card (use for the first, most important figure of a row). */
+  highlight?: boolean;
 }) {
   const missing = value === null || value === undefined || value === "";
-  const t = STAT_TONES[tone ?? (icon ? ICON_TONES[icon] : undefined) ?? "primary"];
+  const t = highlight ? "bg-surface text-primary" : STAT_TONES[tone ?? (icon ? ICON_TONES[icon] : undefined) ?? "primary"];
   return (
-    <div className="flex min-w-0 flex-col rounded-xl border border-border bg-surface p-5 shadow-1 transition-shadow duration-(--tt-motion-base) hover:shadow-2">
-      <div className="flex items-center gap-3">
+    <div
+      className={`flex min-w-0 flex-col rounded-xl p-4 transition-shadow duration-(--tt-motion-base) hover:shadow-2 ${
+        highlight ? "bg-primary-container text-on-primary-container shadow-1" : "border border-border bg-surface shadow-1"
+      }`}
+    >
+      <div className="flex min-w-0 items-start gap-3">
         {icon ? (
-          <span className={`flex size-11 shrink-0 items-center justify-center rounded-lg ${t}`} aria-hidden="true">
-            <Icon name={icon} size={22} />
+          <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${t}`} aria-hidden="true">
+            <Icon name={icon} size={20} />
           </span>
         ) : null}
-        <p className="min-w-0 text-sm font-semibold text-on-surface-variant">{label}</p>
+        <div className="min-w-0 flex-1">
+          <p className={`truncate text-[13px] leading-5 font-semibold ${highlight ? "" : "text-on-surface-variant"}`}>{label}</p>
+          {missing ? (
+            <>
+              <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold">
+                <Icon name="info" size={16} />
+                {STAT_UNAVAILABLE}
+              </p>
+              {unavailableReason ? <p className="mt-0.5 text-xs text-muted">{unavailableReason}</p> : null}
+            </>
+          ) : (
+            <>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <p className="font-friendly text-2xl leading-8 font-extrabold break-words tabular-nums">{value}</p>
+                {chip ? (
+                  <span className={`inline-flex h-6 max-w-full items-center rounded-full px-2.5 text-xs font-bold ${highlight ? "bg-surface/85" : "bg-secondary-container text-on-secondary-container"}`}>
+                    {chip}
+                  </span>
+                ) : null}
+              </div>
+              {hint ? <p className={`mt-0.5 text-xs leading-4 ${highlight ? "text-on-primary-container" : "text-muted"}`}>{hint}</p> : null}
+            </>
+          )}
+        </div>
       </div>
-      {missing ? (
-        <>
-          <p className="mt-4 flex items-center gap-1.5 text-base font-semibold text-on-surface-variant">
-            <Icon name="info" size={20} />
-            {STAT_UNAVAILABLE}
-          </p>
-          {unavailableReason ? <p className="mt-1 text-xs text-muted">{unavailableReason}</p> : null}
-        </>
-      ) : (
-        <>
-          <p className="mt-4 font-friendly text-[30px] leading-9 font-extrabold break-words tabular-nums sm:text-4xl sm:leading-[44px]">{value}</p>
-          {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
-        </>
-      )}
     </div>
   );
 }
 
 /**
- * Welcome banner at the top of a dashboard (TT-044, revised): a light cream card with soft mustard,
- * terracotta and sage shapes (decorative, wide screens only); text in Warm Cocoa.
+ * Welcome banner at the top of a dashboard (TT-045 compact revision): text and actions on the left,
+ * a small drawn learning-corner illustration on the right (decorative, from `md`).
  */
 export function HeroBanner({
   eyebrow,
@@ -143,27 +176,68 @@ export function HeroBanner({
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
-  /** Optional content on the right (e.g. a short summary). */
+  /** Optional content under the actions (e.g. a short summary). */
   aside?: ReactNode;
 }) {
   return (
-    <section className="relative mb-8 overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-1 sm:p-8">
-      <svg className="pointer-events-none absolute top-0 right-0 hidden h-full w-[360px] lg:block" viewBox="0 0 360 220" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-        <circle cx="300" cy="40" r="70" className="fill-tertiary-container" opacity="0.7" />
-        <circle cx="190" cy="150" r="20" className="fill-accent-decor" opacity="0.55" />
-        <circle cx="330" cy="190" r="46" className="fill-secondary-container" />
-        <circle cx="240" cy="70" r="8" className="fill-accent-decor" opacity="0.7" />
-      </svg>
-      <div className="relative flex flex-wrap items-end justify-between gap-6">
-        <div className="max-w-2xl min-w-0 lg:pr-48">
-          {eyebrow ? <p className="mb-1 text-sm font-bold tracking-wide text-accent uppercase">{eyebrow}</p> : null}
-          <h1 className="font-friendly text-3xl leading-10 font-extrabold break-words sm:text-[34px]">{title}</h1>
-          {description ? <div className="mt-2 text-[15px] leading-6 text-on-surface-variant">{description}</div> : null}
-          {actions ? <div className="mt-5 flex flex-wrap gap-2">{actions}</div> : null}
+    <section className="relative mb-5 overflow-hidden rounded-2xl border border-border bg-surface-variant shadow-1">
+      <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-[300px] md:block lg:w-[340px]" aria-hidden="true">
+        <HeroIllustration />
+      </div>
+      <div className="relative flex flex-col gap-4 p-5 sm:p-6 md:pr-[320px] lg:flex-row lg:items-center lg:justify-between lg:pr-[360px]">
+        <div className="min-w-0">
+          {eyebrow ? <p className="mb-1 text-xs font-bold tracking-[0.16em] text-muted uppercase">{eyebrow}</p> : null}
+          <h1 className="font-friendly text-2xl leading-8 font-extrabold break-words">{title}</h1>
+          {description ? <div className="mt-1 text-sm leading-5 text-on-surface-variant">{description}</div> : null}
+          {aside ? <div className="mt-3 min-w-0">{aside}</div> : null}
         </div>
-        {aside ? <div className="relative min-w-0">{aside}</div> : null}
+        {actions ? <div className="flex shrink-0 flex-wrap gap-2">{actions}</div> : null}
       </div>
     </section>
+  );
+}
+
+/** Learning-corner scene for {@link HeroBanner}: theme fills only, no image asset. */
+function HeroIllustration() {
+  return (
+    <svg className="h-full w-full" viewBox="0 96 460 150" preserveAspectRatio="xMidYMin slice">
+      {/* curved panel */}
+      <path d="M70 0H460V300H40C10 230 0 150 30 90C45 55 60 25 70 0Z" className="fill-secondary-container" />
+      <circle cx="380" cy="70" r="46" className="fill-tertiary-container" opacity="0.8" />
+      {/* window light */}
+      <path d="M150 0H250L200 300H90Z" className="fill-surface" opacity="0.28" />
+      {/* table */}
+      <rect x="120" y="214" width="300" height="14" rx="7" className="fill-on-secondary-container" opacity="0.85" />
+      <rect x="150" y="228" width="10" height="72" rx="4" className="fill-on-secondary-container" opacity="0.7" />
+      <rect x="380" y="228" width="10" height="72" rx="4" className="fill-on-secondary-container" opacity="0.7" />
+      {/* books */}
+      <rect x="160" y="196" width="96" height="18" rx="4" className="fill-accent-decor" />
+      <rect x="168" y="178" width="84" height="18" rx="4" className="fill-tertiary-container" />
+      <rect x="156" y="160" width="90" height="18" rx="4" className="fill-primary" opacity="0.85" />
+      <rect x="164" y="166" width="70" height="3" rx="1.5" className="fill-surface" opacity="0.7" />
+      {/* apple */}
+      <circle cx="206" cy="146" r="13" className="fill-accent" opacity="0.85" />
+      <path d="M206 133c2-8 8-10 12-9-2 6-7 9-12 9Z" className="fill-primary" />
+      {/* ABC blocks */}
+      <rect x="282" y="178" width="36" height="36" rx="6" className="fill-surface" />
+      <rect x="322" y="178" width="36" height="36" rx="6" className="fill-tertiary-container" />
+      <rect x="302" y="142" width="36" height="36" rx="6" className="fill-primary-container" />
+      <text x="300" y="203" textAnchor="middle" className="fill-primary font-friendly" fontSize="18" fontWeight="800">A</text>
+      <text x="340" y="203" textAnchor="middle" className="fill-on-tertiary-container font-friendly" fontSize="18" fontWeight="800">B</text>
+      <text x="320" y="167" textAnchor="middle" className="fill-accent font-friendly" fontSize="18" fontWeight="800">C</text>
+      {/* plant */}
+      <path d="M396 214h40l-6 -40h-28Z" className="fill-accent-decor" />
+      <path d="M416 174C412 140 400 120 380 108" className="stroke-primary" strokeWidth="3" fill="none" strokeLinecap="round" />
+      <path d="M416 174C420 140 432 118 448 104" className="stroke-primary" strokeWidth="3" fill="none" strokeLinecap="round" />
+      <ellipse cx="386" cy="118" rx="14" ry="7" transform="rotate(35 386 118)" className="fill-primary" opacity="0.8" />
+      <ellipse cx="404" cy="140" rx="14" ry="7" transform="rotate(-30 404 140)" className="fill-secondary" />
+      <ellipse cx="440" cy="114" rx="14" ry="7" transform="rotate(-40 440 114)" className="fill-primary" opacity="0.8" />
+      <ellipse cx="428" cy="142" rx="14" ry="7" transform="rotate(30 428 142)" className="fill-secondary" />
+      {/* hanging leaves */}
+      <path d="M110 0C112 30 122 52 138 70" className="stroke-secondary" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+      <ellipse cx="118" cy="30" rx="10" ry="5" transform="rotate(60 118 30)" className="fill-secondary" opacity="0.7" />
+      <ellipse cx="130" cy="54" rx="10" ry="5" transform="rotate(-20 130 54)" className="fill-primary" opacity="0.6" />
+    </svg>
   );
 }
 
@@ -171,7 +245,7 @@ export function HeroBanner({
 export function SectionTitle({ id, children, action }: { id?: string; children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <h2 id={id} className="font-friendly text-lg leading-7 font-bold">
+      <h2 id={id} className="font-friendly text-base leading-6 font-bold">
         {children}
       </h2>
       {action}

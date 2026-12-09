@@ -62,20 +62,29 @@ const material = {
 };
 
 describe("Teacher dashboard", () => {
-  it("shows real figures and marks 'Pendapatan bulan ini' as unavailable", async () => {
-    mockFetch({
+  it("shows real figures and builds the 6-month chart from one earnings summary per month", async () => {
+    const fetch = mockFetch({
       "GET /api/proxy/teacher/dashboard": () =>
         json(200, { data: { published_materials: 4, pending_materials: 1, sales_count: 7, gross_sales: 200000, net_earnings: 160000, upcoming_bookings: 2, recent_activity: [] } }),
       "GET /api/proxy/teacher/bookings": () => json(200, { data: [], meta: { page: 1, page_size: 5, total: 0 } }),
+      "GET /api/proxy/teacher/materials": () => json(200, { data: [], meta: { page: 1, page_size: 50, total: 0 } }),
+      "GET /api/proxy/teacher/earnings/summary": () => json(200, { data: { gross: 50000, commission: 10000, net: 40000, available: 30000, pending: 10000, paid_out: 0 } }),
     });
     withToast(<TeacherDashboardPage />);
-    const label = await screen.findByText("Pendapatan bulan ini");
-    const card = label.closest("div.flex-col") as HTMLElement;
-    expect(within(card).getByText("Data tidak tersedia")).toBeInTheDocument();
-    expect(within(card).getByText(/belum menyediakan pendapatan per bulan/)).toBeInTheDocument();
-    const net = (screen.getByText("Pendapatan bersih (total)").closest("div.flex-col") as HTMLElement);
+    const net = (await screen.findByText("Pendapatan bersih")).closest("div.flex-col") as HTMLElement;
     expect(within(net).getByText(/160\.000/)).toBeInTheDocument();
+    expect(within(net).getByText(/^Kotor Rp\s?200\.000$/)).toBeInTheDocument();
     expect(within(net).queryByText("Data tidak tersedia")).not.toBeInTheDocument();
+    // Pending reviews appear as a chip on the published-materials card.
+    expect(screen.getByText("1 menunggu review")).toBeInTheDocument();
+    // Six monthly requests with inclusive YYYY-MM-DD ranges, plus one all-time request for the balance donut.
+    await screen.findByRole("img", { name: /^Pendapatan bersih per bulan:/ });
+    const ranged = callsTo(fetch, "GET", "/api/proxy/teacher/earnings/summary").filter((c) => c.url.searchParams.has("from"));
+    expect(ranged).toHaveLength(6);
+    for (const c of ranged) {
+      expect(c.url.searchParams.get("from")).toMatch(/^\d{4}-\d{2}-01$/);
+      expect(c.url.searchParams.get("to")).toMatch(/^\d{4}-\d{2}-(28|29|30|31)$/);
+    }
   });
 });
 

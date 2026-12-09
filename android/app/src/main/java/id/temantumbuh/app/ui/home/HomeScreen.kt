@@ -265,15 +265,16 @@ private fun HomeHeader(name: String?, unread: Int, now: ZonedDateTime, scrolled:
         verticalAlignment = Alignment.Top,
     ) {
         Column(Modifier.weight(1f).padding(end = TtSpacing.s3)) {
-            if (showDate) {
-                Text("${homeDateLine(now.toLocalDate())} ${now.year}", style = MaterialTheme.typography.labelLarge, color = TtTheme.colors.mutedText)
-            }
             Text(
                 stringResource(R.string.greeting_line, timeGreeting(now.hour).asString(), greetingName(name).asString()),
                 style = if (showDate) TtTypeA.screenTitle else MaterialTheme.typography.titleLarge,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
+            // TT-045 (reference design 1): a short friendly line under the greeting instead of the date.
+            if (showDate) {
+                Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText)
+            }
         }
         Surface(
             shape = CircleShape,
@@ -322,6 +323,7 @@ private fun HomeContent(
                 item(key = "partial") { TtBanner(stringResource(R.string.home_partial), BadgeTone.WARNING, actionLabel = stringResource(R.string.action_retry), onAction = onRetry, live = true) }
             }
             // TT-034: no child-profile row on Beranda; the profile used for learning is chosen on Akun (profile tiles).
+            item(key = "kids-hero") { KidsHero(s, navigate) }
             item(key = "hero") { ContinueLearning(s, now, navigate) }
             item(key = "categories") {
                 // TT-034: the "Simulasi AI · Mode Demo" badge is not shown on Beranda; the Tebak Benda screen keeps
@@ -330,6 +332,21 @@ private fun HomeContent(
                     TtSectionLabel(stringResource(R.string.learning_activities), Modifier.padding(top = TtSpacing.s2))
                     CategoryGrid(s, navigate)
                 }
+            }
+            item(key = "week") {
+                val today = now.toLocalDate()
+                val days = weekLearningDays(s.history, today)
+                val count = days.count { it }
+                WeekTracker(
+                    title = stringResource(R.string.week_title),
+                    summary = stringResource(R.string.week_summary, count),
+                    days = days,
+                    todayIndex = weekdayIndex(today),
+                    labels = shortWeekdayNames(),
+                    count = count,
+                    countLabel = stringResource(R.string.week_days_label),
+                    modifier = Modifier.padding(top = TtSpacing.s2),
+                )
             }
             item(key = "bookings") {
                 Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
@@ -350,6 +367,33 @@ private fun HomeContent(
 // ---------------------------------------------------------------------------------------------
 // Lanjutkan belajar
 // ---------------------------------------------------------------------------------------------
+
+/**
+ * Child-friendly banner (TT-045, reference design 1): sky, clouds and hills with the bear and bunny mascots, a
+ * short invitation that names the selected child, and one button to the learning activities.
+ */
+@Composable
+private fun KidsHero(s: HomeState, navigate: (String) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val child = s.children.firstOrNull { it.profile.id == s.selectedChildId }?.profile?.nickname
+    KidsSkyCard(Modifier.fillMaxWidth().heightIn(min = KidArtSize.heroHeight)) {
+        Row(Modifier.fillMaxWidth().padding(TtSpacing.s4), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                Text(stringResource(R.string.kids_hero_title), style = TtTypeA.cardTitle, color = cs.onSurface)
+                Text(
+                    stringResource(R.string.kids_hero_sub, childLabel(child).asString()),
+                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurface,
+                )
+                Spacer(Modifier.height(TtSpacing.s1))
+                TtButton(stringResource(R.string.kids_hero_cta), onClick = { navigate(Routes.LEARN) }, leadingIcon = Icons.Filled.PlayArrow)
+            }
+            Box(Modifier.size(KidArtSize.heroMascot + TtSpacing.s4, KidArtSize.heroMascot + TtSpacing.s2)) {
+                MascotBunny(Modifier.size(KidArtSize.heroBuddy).align(Alignment.BottomStart))
+                MascotBear(Modifier.size(KidArtSize.heroMascot).align(Alignment.TopEnd))
+            }
+        }
+    }
+}
 
 /**
  * Compact "Lanjutkan belajar" card (TT-034): the category art, the category name, one small progress line with real
@@ -507,7 +551,7 @@ private fun CategoryTile(cat: HomeCategory, count: Int?, modifier: Modifier, onC
                     Text(label, style = TtTypeA.tileTitle, color = MaterialTheme.colorScheme.onSurface)
                     Text(sub, style = MaterialTheme.typography.bodySmall, color = palette.onContainer)
                 }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.onContainer)
+                ArrowCircle()
             }
         }
     }

@@ -7,7 +7,8 @@ import kotlin.math.sqrt
 // embeddings (its prototype). Pure logic, unit-tested on the JVM.
 
 object MyObjectRules {
-    const val MAX_OBJECTS = 20
+    /** Raised from 20 at the human's request (2026-12-09); photos stay on the device. */
+    const val MAX_OBJECTS = 100
     const val MAX_PHOTOS = 10
     /** Photos an object needs before it is used for recognition. */
     const val MIN_PHOTOS = 3

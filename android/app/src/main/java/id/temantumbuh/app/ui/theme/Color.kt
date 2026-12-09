@@ -2,33 +2,33 @@ package id.temantumbuh.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Warm Nature palette (ADR 0016). Values from docs/design/tokens.md section (a);
+// Warm Nature palette (ADR 0016), soft sage revision (TT-045, human request 2026-12-09). Values from docs/design/tokens.md section (a);
 // source of truth and contrast ratios: docs/design/design-system.md section 1.
 // These are the only colour literals in ui/** (Theme.kt maps them to roles).
 
 // Base
-val TtBackground = Color(0xFFFFF5E9)          // warm cream
-val TtSurface = Color(0xFFFFFDF8)
-val TtSurfaceVariant = Color(0xFFF6EBDD)
-val TtNeutralContainer = Color(0xFFEFE5D8)
-val TtOnSurface = Color(0xFF493A32)
-val TtOnSurfaceVariant = Color(0xFF5A4A40)
-val TtMutedText = Color(0xFF6B5A4E)
-val TtBorder = Color(0xFFE8D9C6)              // decorative only
-val TtBorderStrong = Color(0xFF8A7767)
+val TtBackground = Color(0xFFF7F4EC)          // soft cream
+val TtSurface = Color(0xFFFFFEFA)
+val TtSurfaceVariant = Color(0xFFF0ECE1)
+val TtNeutralContainer = Color(0xFFE9E4D7)
+val TtOnSurface = Color(0xFF2F3B30)
+val TtOnSurfaceVariant = Color(0xFF56604F)
+val TtMutedText = Color(0xFF5E6356)
+val TtBorder = Color(0xFFE5E0D2)              // decorative only
+val TtBorderStrong = Color(0xFF858373)
 
-// Primary – Forest Green
-val TtPrimary = Color(0xFF2F7653)
-val TtPrimaryHover = Color(0xFF255F42)
+// Primary – soft forest sage (TT-045)
+val TtPrimary = Color(0xFF4A704E)
+val TtPrimaryHover = Color(0xFF3F6143)
 val TtOnPrimary = Color(0xFFFFFFFF)
-val TtPrimaryContainer = Color(0xFFCFE5D5)
-val TtOnPrimaryContainer = Color(0xFF173D2A)
+val TtPrimaryContainer = Color(0xFFE1EAD9)
+val TtOnPrimaryContainer = Color(0xFF24402A)
 
 // Secondary – sage (Sage Green panels)
-val TtSecondary = Color(0xFF3E6B55)
+val TtSecondary = Color(0xFF527553)
 val TtOnSecondary = Color(0xFFFFFFFF)
-val TtSecondaryContainer = Color(0xFFDCE9D8)
-val TtOnSecondaryContainer = Color(0xFF173D2A)
+val TtSecondaryContainer = Color(0xFFDCE7D3)
+val TtOnSecondaryContainer = Color(0xFF24402A)
 
 // Tertiary – Soft Mustard
 val TtTertiary = Color(0xFF7A5A00)
@@ -67,13 +67,13 @@ val TtInfoContainer = Color(0xFFD9E8F2)
 val TtOnInfoContainer = Color(0xFF0F3354)
 
 // States
-val TtDisabledContainer = Color(0xFFEFE5D8)
-val TtDisabledText = Color(0xFF8A7767)
+val TtDisabledContainer = Color(0xFFE9E4D7)
+val TtDisabledText = Color(0xFF7D7B6C)
 val TtFocusRing = Color(0xFF2F6A8E)
-val TtInverseSurface = Color(0xFF493A32)
+val TtInverseSurface = Color(0xFF33433A)
 val TtInverseOnSurface = Color(0xFFFFFFFF)
-val TtInversePrimary = Color(0xFFCFE5D5)
-val TtScrim = Color(0xFF493A32)              // apply at 40% alpha (TtScrimAlpha)
+val TtInversePrimary = Color(0xFFC9DCBF)
+val TtScrim = Color(0xFF2F3B30)              // apply at 40% alpha (TtScrimAlpha)
 const val TtScrimAlpha = 0.4f
 
 // Pure white, used only for surfaceContainerLowest (tokens.md Theme.kt mapping).

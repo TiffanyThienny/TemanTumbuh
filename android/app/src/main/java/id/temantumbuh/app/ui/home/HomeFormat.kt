@@ -3,6 +3,7 @@ package id.temantumbuh.app.ui.home
 import id.temantumbuh.app.domain.JAKARTA
 import id.temantumbuh.app.domain.model.LearningSession
 import id.temantumbuh.app.domain.parseInstant
+import id.temantumbuh.app.data.demo.LearningHistoryEntry
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -130,3 +131,21 @@ fun homeBookingMeta(teacher: String?, startAt: String?, endAt: String?): UiText 
 }
 
 private fun formatTimeOrDash(value: String?): String = id.temantumbuh.app.domain.formatTime(value)
+
+/**
+ * Week tracker on Beranda (TT-045): for the Monday-to-Sunday week that contains [today], whether at least one
+ * learning history entry (server session or local mark) falls on each day in [zone]. Real history only; an
+ * unparseable timestamp is ignored (pure).
+ */
+fun weekLearningDays(history: List<LearningHistoryEntry>, today: LocalDate, zone: java.time.ZoneId = JAKARTA): List<Boolean> {
+    val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+    val days = history.mapNotNull { e -> parseInstant(e.at)?.atZone(zone)?.toLocalDate() }.toSet()
+    return (0 until 7).map { monday.plusDays(it.toLong()) in days }
+}
+
+/** Index (0 = Monday) of [today] in its week (pure). */
+fun weekdayIndex(today: LocalDate): Int = today.dayOfWeek.value - 1
+
+/** Short day names Monday first, in the app language ("Sen", "Sel", … / "Mon", "Tue", …) (pure). */
+fun shortWeekdayNames(): List<String> =
+    java.time.DayOfWeek.values().map { it.getDisplayName(java.time.format.TextStyle.SHORT, AppLocale.locale).take(3) }

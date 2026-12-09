@@ -93,7 +93,7 @@ class MyObjectStore private constructor(private val dir: File) {
             val after = change(before)
             if (after !== before) write(after)
             library = after
-            _objects.value = after.objects.map { o -> MyObject(o.id, o.name, o.photos.map { it.id }) }
+            _objects.value = after.objects.map { o -> MyObject(o.id, o.name, o.photos.map { it.id }, o.createdAt) }
         }
     }
 
@@ -137,8 +137,11 @@ class MyObjectStore private constructor(private val dir: File) {
     }
 }
 
+/** Newest added first; [objects] are oldest first, so equal times keep the later-added one first. */
+fun newestFirst(objects: List<MyObject>): List<MyObject> = objects.asReversed().sortedByDescending { it.createdAt }
+
 /** An object as the UI sees it; [ready] once it has enough photos to be recognised. */
-data class MyObject(val id: String, val name: String, val photoIds: List<String>) {
+data class MyObject(val id: String, val name: String, val photoIds: List<String>, val createdAt: Long = 0L) {
     val ready: Boolean get() = photoIds.size >= MyObjectRules.MIN_PHOTOS
 }
 

@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Tracing progress kept on this device only (TT-037, TT-039): the best stars per figure, the last scores per
- * level, and whether the parent opened all levels. Nothing is sent to the backend.
+ * level. Nothing is sent to the backend.
  */
 class TracingProgress private constructor(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("tracing_progress", Context.MODE_PRIVATE)
@@ -20,13 +20,14 @@ class TracingProgress private constructor(context: Context) {
 
     fun starsInLevel(level: Int): Int = Figures.of(TraceLevel.of(level).category).sumOf { bestStars(it.id) }
 
-    fun isUnlocked(level: Int): Boolean = allUnlocked() || TraceLevel.isUnlocked(level, ::starsInLevel)
+    /** Every drawing of the level has been done at least once. */
+    fun levelDone(level: Int): Boolean = Figures.of(TraceLevel.of(level).category).all { bestStars(it.id) > 0 }
 
-    fun allUnlocked(): Boolean = prefs.getBoolean("unlock_all", false)
+    fun isUnlocked(level: Int): Boolean = TraceLevel.isUnlocked(level, ::levelDone)
 
-    fun setAllUnlocked(on: Boolean) {
-        prefs.edit().putBoolean("unlock_all", on).apply()
-        _version.value++
+    init {
+        // The old "open all levels" parent switch was removed (levels open strictly in order).
+        if (prefs.contains("unlock_all")) prefs.edit().remove("unlock_all").apply()
     }
 
     private fun recent(level: Int): List<Int> =

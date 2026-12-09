@@ -103,7 +103,7 @@ Product decisions D1–D12, O1–O15, R1–R6 and Q1–Q6 (2026-11-16) are recor
   - In-app learning content (numbers, letters, vocabulary, objects) stays free and is never gated by Marketplace purchases.
 - Suspending a material uses the existing admin unpublish. Access behaviour stays as it is today: a single-purchase buyer keeps download access, because an entitlement does not depend on the material status. A subscriber loses access, because subscription access requires an `APPROVED` material (`backend/internal/app/materials.go`, `materialDownload`).
 - Admins can be created only with `go run ./cmd/seed admin`, which is disabled in production. It never changes an existing account; resetting an Admin needs `-admin-id` and `-confirm-reset-admin` (ADR 0015).
-- Design: "Warm Nature" identity (ADR 0016): Warm Cream background `#FFF5E9`, Forest Green `#2F7653` primary, Sage `#DCE9D8` panels, Soft Mustard `#F2CC78` highlights, Soft Terracotta `#E99A78` decoration only, Warm Cocoa `#493A32` text. Android and web share one design system (`docs/design/design-system.md`, mappings in `docs/design/tokens.md`); no hard-coded colours outside the theme files.
+- Design: "Warm Nature" identity (ADR 0016, soft sage revision 2026-12-09, TT-045): Soft Cream background `#F7F4EC`, sage primary `#4A704E`, Sage `#DCE7D3` panels, Soft Mustard `#F2CC78` highlights, Soft Terracotta `#E99A78` decoration only, deep sage ink `#2F3B30` text. Android and web share one design system (`docs/design/design-system.md`, mappings in `docs/design/tokens.md`); no hard-coded colours outside the theme files.
 - Don't claim something works unless you ran it. Results are recorded in `docs/qa/`, security reviews in `docs/reviews/`, and decisions in `docs/adr/`.
 
 ## Engineering rules

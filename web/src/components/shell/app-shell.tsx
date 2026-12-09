@@ -107,6 +107,27 @@ function AccountMenu({ me }: { me: MeResponse | null }) {
   );
 }
 
+/**
+ * Small decorative note at the bottom of the desktop sidebar (TT-045, reference design 3): a leaf sprig
+ * and a short, calm line. Decorative only; it has no action.
+ */
+function SidebarNote({ role }: { role: "TEACHER" | "ADMIN" }) {
+  return (
+    <div className="relative mt-6 overflow-hidden rounded-2xl bg-secondary-container px-4 pt-4 pb-5 text-on-secondary-container">
+      <svg className="pointer-events-none absolute -right-3 -bottom-3 h-20 w-20" viewBox="0 0 80 80" aria-hidden="true">
+        <path d="M70 78C58 52 38 34 8 26" className="stroke-secondary" strokeWidth="2" fill="none" strokeLinecap="round" />
+        <ellipse cx="30" cy="30" rx="9" ry="4.5" transform="rotate(-30 30 30)" className="fill-secondary" opacity="0.55" />
+        <ellipse cx="44" cy="44" rx="10" ry="5" transform="rotate(35 44 44)" className="fill-secondary" opacity="0.45" />
+        <ellipse cx="52" cy="54" rx="9" ry="4.5" transform="rotate(-35 52 54)" className="fill-secondary" opacity="0.55" />
+        <ellipse cx="62" cy="66" rx="9" ry="4.5" transform="rotate(30 62 66)" className="fill-secondary" opacity="0.4" />
+      </svg>
+      <p className="relative max-w-[150px] font-friendly text-sm leading-5 font-bold">
+        {role === "TEACHER" ? "Materi kecil hari ini, tumbuh besar esok hari." : "Platform yang rapi, keluarga yang tenang."}
+      </p>
+    </div>
+  );
+}
+
 export function AppShell({ role, me, children }: { role: "TEACHER" | "ADMIN"; me: MeResponse | null; children: ReactNode }) {
   const sections = role === "TEACHER" ? TEACHER_NAV_SECTIONS : ADMIN_NAV_SECTIONS;
   const items = sections.flatMap((s) => s.items);
@@ -149,16 +170,17 @@ export function AppShell({ role, me, children }: { role: "TEACHER" | "ADMIN"; me
             className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-surface lg:flex ${collapsed ? "w-[76px]" : "w-64"}`}
             aria-label={`Sidebar ${area}`}
           >
-            <div className={`flex h-header shrink-0 items-center px-4 ${collapsed ? "justify-center" : ""}`}>
+            <div className={`flex h-[72px] shrink-0 items-center px-5 ${collapsed ? "justify-center px-0" : ""}`}>
               <BrandMark compact={collapsed} />
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-3">
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-3">
               <SidebarNav sections={sections} collapsed={collapsed} dark />
+              {!collapsed ? <SidebarNote role={role} /> : null}
             </div>
             <div className="border-t border-border px-3 py-2">
               <button
                 type="button"
-                className={`flex h-10 w-full items-center gap-2 rounded-lg px-3 text-sm font-semibold text-muted transition-colors duration-(--tt-motion-fast) hover:bg-surface-variant hover:text-on-surface pointer-coarse:h-11 ${collapsed ? "justify-center" : ""}`}
+                className={`flex h-10 w-full items-center gap-2 rounded-xl px-3 text-sm font-semibold text-muted transition-colors duration-(--tt-motion-fast) hover:bg-surface-variant hover:text-on-surface pointer-coarse:h-11 ${collapsed ? "justify-center" : ""}`}
                 // The label itself says what the button does next ("Ciutkan" / "Perluas"); an extra
                 // aria-pressed would announce a contradictory state ("Perluas menu, ditekan").
                 title={collapsed ? "Perluas menu" : undefined}
@@ -175,7 +197,7 @@ export function AppShell({ role, me, children }: { role: "TEACHER" | "ADMIN"; me
           </Drawer>
 
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="sticky top-0 z-30 flex h-header items-center gap-2 border-b border-border bg-surface/90 px-3 backdrop-blur sm:px-4 lg:px-8">
+            <header className="sticky top-0 z-30 flex h-header items-center gap-2 border-b border-border bg-background/85 px-3 backdrop-blur sm:px-4 lg:px-8">
               <button
                 type="button"
                 className="flex size-11 shrink-0 items-center justify-center rounded-md text-on-surface transition-colors duration-(--tt-motion-fast) hover:bg-surface-variant active:bg-neutral-container lg:hidden"

@@ -147,11 +147,10 @@ describe("Admin dashboard", () => {
     expect(await screen.findByText("Akun orang tua")).toBeInTheDocument();
     expect(screen.getByText("12")).toBeInTheDocument();
     expect(screen.getByText(/150.000/)).toBeInTheDocument();
-    // Total materials is not part of GET /admin/dashboard.
-    const card = screen.getByText("Total materi").closest("div.flex-col") as HTMLElement;
-    expect(within(card).getByText("Data tidak tersedia")).toBeInTheDocument();
-    // Breakdown comes straight from orders_by_status; empty bookings get an empty state.
-    expect(screen.getByRole("table", { name: "Pesanan per status" })).toBeInTheDocument();
+    // The commission chip comes from commission_total.
+    expect(screen.getByText(/^Komisi Rp\s?30\.000$/)).toBeInTheDocument();
+    // Chart comes straight from orders_by_status (values in its text equivalent); empty bookings get an empty state.
+    expect(screen.getByRole("img", { name: /^Pesanan per status: .*4/ })).toBeInTheDocument();
     expect(screen.getByText("Belum ada data untuk ditampilkan.")).toBeInTheDocument();
   });
 
@@ -160,10 +159,11 @@ describe("Admin dashboard", () => {
     void _omit;
     mockFetch({ "GET /api/proxy/admin/dashboard": () => json(200, { data: rest }) });
     withToast(<AdminDashboardPage />);
-    const label = await screen.findByText("Nilai pesanan lunas (bruto)");
+    const label = await screen.findByText("Nilai pesanan lunas");
     const card = label.closest("div.flex-col") as HTMLElement;
     expect(within(card).getByText("Data tidak tersedia")).toBeInTheDocument();
-    expect(within(card).queryByText(/Rp/)).not.toBeInTheDocument();
+    // No invented amount (the commission chip is not shown when the value itself is missing).
+    expect(within(card).queryByText(/^Rp/)).not.toBeInTheDocument();
   });
 });
 
