@@ -44,3 +44,10 @@ docs: ADR 0016 amendment, `docs/design/tokens.md`, `docs/design/design-system.md
 - Child profile form: plain fields, birth year as `TtDropdownField` (year + estimated age), learning needs as `TtMultiSelectField` with "Lainnya…"; numbered cards, year grid and chip group removed.
 - Benda Kesayanganku: `MAX_OBJECTS` 20 → 100 (ADR 0021 limits line updated); `MyObject.createdAt`; `newestFirst()`; main page shows the 4 newest as minimal square tiles, "Lihat semua (N)" opens a full grid gallery (with an add tile).
 - Verified: `testDebugUnitTest assembleDebug` exit 0, 449 tests, 0 failures (new MyObjectOrderTest, updated unlock and song tests). Not verified on the phone: the device disconnected before install.
+
+### 2026-12-09 revision 4 (schedule, earnings, notifications, icon)
+- Schedule: compact `SlotList` (one header row, hidden per-row labels, icon delete) for date and weekly editors; quick-add hours as pills (filled = already added); channel select for new hours; "Ulangi jam ini setiap hari …" row; round calendar days.
+- Earnings: quick periods (Semua waktu, Bulan ini, 3 bulan, Tahun ini) + date fields; one summary card (Saldo tersedia large, total/tertunda/dicairkan beside it).
+- `Tabs`: no scrollbar arrows (inset bottom line, hidden scrollbar, no -mb-px overflow).
+- `next.config.ts` `devIndicators: false`; `src/app/icon.svg` (brand leaf) replaces the default Next `favicon.ico`.
+- Verified: tsc 0, lint clean, vitest 228/228; screenshots of schedule, earnings, notifications at 1536x864, 0 console errors; `/icon.svg` served and linked.

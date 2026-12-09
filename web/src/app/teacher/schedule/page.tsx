@@ -10,7 +10,7 @@ import { safeParseForm, serverFieldErrors, type FieldErrors } from "@/lib/valida
 import { WEEKDAYS_ID } from "@/lib/format";
 import { AsyncView, Banner } from "@/components/ui/states";
 import { Card, PageHeader, TabPanel, Tabs } from "@/components/ui/layout";
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { SelectField, TextField } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { SrOnly } from "@/components/ui/sr-only";
@@ -200,6 +200,64 @@ function PricingSection({ services, onSaved }: { services: Service[]; onSaved: (
   );
 }
 
+/** Compact list of time slots: one header row, then start – end – service – delete per row (labels kept for screen readers). */
+function SlotList({
+  items,
+  onChange,
+  onRemove,
+  errors = {},
+}: {
+  items: { r: AvailabilityRule; i: number }[];
+  onChange: (i: number, patch: Partial<AvailabilityRule>) => void;
+  onRemove: (i: number) => void;
+  errors?: FieldErrors;
+}) {
+  const cols = "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)_40px]";
+  return (
+    <div>
+      <div className={`hidden gap-2 px-3 pb-1.5 text-xs font-semibold text-muted sm:grid ${cols}`} aria-hidden="true">
+        <span>Mulai</span>
+        <span>Selesai</span>
+        <span>Layanan</span>
+        <span />
+      </div>
+      <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+        {items.map(({ r, i }) => (
+          <li key={i} className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] items-start gap-2 bg-surface px-3 py-2 ${cols}`}>
+            <TextField
+              hideLabel
+              label="Mulai"
+              type="time"
+              step={900}
+              value={r.start_time}
+              error={errors[`rules.${i}.start_time`]}
+              onChange={(e) => onChange(i, { start_time: e.target.value.slice(0, 5) })}
+            />
+            <TextField
+              hideLabel
+              label="Selesai"
+              type="time"
+              step={900}
+              value={r.end_time}
+              error={errors[`rules.${i}.end_time`]}
+              onChange={(e) => onChange(i, { end_time: e.target.value.slice(0, 5) })}
+            />
+            <SelectField
+              hideLabel
+              label="Layanan tersedia"
+              className="order-last col-span-3 sm:order-none sm:col-span-1"
+              value={r.channel ?? "BOTH"}
+              options={CHANNEL_OPTIONS}
+              onChange={(e) => onChange(i, { channel: e.target.value as ConsultationChannel })}
+            />
+            <IconButton icon="trash" label={`Hapus jam ${r.start_time}–${r.end_time}`} onClick={() => onRemove(i)} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function DateCalendarEditor({
   rules,
   setRules,
@@ -279,7 +337,7 @@ function DateCalendarEditor({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_1fr]">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[320px_1fr]">
       <Card
         title={`${MONTH_NAMES_ID[month]} ${year}`}
         actions={
@@ -315,12 +373,12 @@ function DateCalendarEditor({
                 key={day}
                 type="button"
                 onClick={() => setSelectedDate(date)}
-                className={`flex h-11 flex-col items-center justify-center rounded-lg border text-sm font-medium transition-colors ${
+                className={`flex h-10 flex-col items-center justify-center rounded-full text-sm font-medium transition-colors ${
                   isSelected
-                    ? "border-primary bg-primary text-on-primary"
+                    ? "bg-primary font-bold text-on-primary"
                     : hasSlots
-                      ? "border-border bg-secondary-container/60 text-on-secondary-container hover:bg-secondary-container"
-                      : "border-transparent hover:bg-surface-variant"
+                      ? "bg-secondary-container text-on-secondary-container hover:bg-primary-container"
+                      : "hover:bg-surface-variant"
                 }`}
               >
                 <span>{day}</span>
@@ -332,109 +390,83 @@ function DateCalendarEditor({
           })}
         </div>
         <p className="mt-3 text-xs text-muted">
-          Pilih tanggal untuk mengatur jam dan layanan (Chat / Video Call). Titik hijau menandakan tanggal sudah memiliki jam tersedia.
+          Pilih tanggal untuk mengatur jamnya. Tanggal berwarna hijau sudah punya jam tersedia.
         </p>
       </Card>
 
       <Card
         title={selectedLabel}
         actions={
-          <Button type="button" size="sm" variant="secondary" icon="plus" onClick={() => addForSelectedDate(9)}>
-            Tambah Jam
-          </Button>
+          <span className="rounded-full bg-secondary-container px-3 py-1 text-xs font-bold text-on-secondary-container">
+            {dayRules.length ? `${dayRules.length} jam tersedia` : "Belum ada jam"}
+          </span>
         }
       >
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[220px_1fr]">
-            <SelectField
-              label="Layanan saat tambah cepat"
-              value={defaultChannel}
-              options={CHANNEL_OPTIONS}
-              onChange={(e) => setDefaultChannel(e.target.value as ConsultationChannel)}
-            />
-            <div>
-              <p className="mb-1.5 text-xs font-medium text-muted">Tambah cepat per jam (WIB):</p>
-              <div className="flex flex-wrap gap-1.5">
-                {HOURS.map((h) => {
-                  const cov = hourCoverageOf(
-                    dayRules.map((d) => d.r),
-                    h,
-                  );
-                  const label = `${String(h).padStart(2, "0")}:00`;
-                  return (
-                    <button
-                      key={h}
-                      type="button"
-                      disabled={cov !== "none"}
-                      onClick={() => addForSelectedDate(h)}
-                      className={`rounded-md border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
-                        cov === "full"
-                          ? "border-primary/30 bg-secondary-container text-on-secondary-container opacity-75"
-                          : cov === "partial"
-                            ? "border-dashed border-on-secondary-container text-on-secondary-container opacity-75"
-                            : "border-border bg-surface hover:bg-surface-variant"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+        <div className="space-y-5">
+          {weeklyCount > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-variant px-3 py-2 text-xs text-muted">
+              <span>Ada {weeklyCount} aturan di mode Mingguan (Otomatis).</span>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setRules((prev) => prev.filter((r) => Boolean(r.specific_date)))}>
+                Hapus aturan mingguan
+              </Button>
             </div>
-          </div>
+          ) : null}
 
-          <div className="border-t border-border pt-3">
-            {weeklyCount > 0 ? (
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-variant/40 px-3 py-2 text-xs text-muted">
-                <span>Anda memiliki {weeklyCount} aturan di mode Mingguan (Otomatis).</span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setRules((prev) => prev.filter((r) => Boolean(r.specific_date)))}
-                >
-                  Hapus aturan mingguan
-                </Button>
+          <section aria-label="Tambah jam cepat">
+            <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold">Tambah jam</p>
+                <p className="text-xs text-muted">Ketuk jam (WIB) untuk menambah slot 1 jam.</p>
               </div>
-            ) : null}
-            {dayRules.length === 0 ? (
-              <p className="text-sm text-muted">Belum ada jam konsultasi untuk tanggal ini. Ketuk jam di atas atau klik Tambah Jam.</p>
-            ) : (
-              <ul className="space-y-2.5">
-                {dayRules.map(({ r, i }) => (
-                  <li key={i} className="grid grid-cols-1 items-end gap-2 rounded-md border border-border p-2.5 sm:grid-cols-[1fr_1fr_1.3fr_auto]">
-                    <TextField
-                      label="Mulai"
-                      type="time"
-                      step={900}
-                      value={r.start_time}
-                      onChange={(e) => updateRule(i, { start_time: e.target.value.slice(0, 5) })}
-                    />
-                    <TextField
-                      label="Selesai"
-                      type="time"
-                      step={900}
-                      value={r.end_time}
-                      onChange={(e) => updateRule(i, { end_time: e.target.value.slice(0, 5) })}
-                    />
-                    <SelectField
-                      label="Layanan tersedia"
-                      value={r.channel ?? "BOTH"}
-                      options={CHANNEL_OPTIONS}
-                      onChange={(e) => updateRule(i, { channel: e.target.value as ConsultationChannel })}
-                    />
-                    <Button type="button" variant="ghost" icon="trash" onClick={() => removeRule(i)}>
-                      Hapus
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+              <SelectField
+                label="Layanan untuk jam baru"
+                className="w-full sm:w-56"
+                value={defaultChannel}
+                options={CHANNEL_OPTIONS}
+                onChange={(e) => setDefaultChannel(e.target.value as ConsultationChannel)}
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {HOURS.map((h) => {
+                const cov = hourCoverageOf(
+                  dayRules.map((d) => d.r),
+                  h,
+                );
+                const label = `${String(h).padStart(2, "0")}:00`;
+                return (
+                  <button
+                    key={h}
+                    type="button"
+                    disabled={cov !== "none"}
+                    onClick={() => addForSelectedDate(h)}
+                    className={`h-8 rounded-full px-3 text-xs font-semibold tabular-nums transition-colors duration-(--tt-motion-fast) ${
+                      cov === "full"
+                        ? "bg-primary text-on-primary"
+                        : cov === "partial"
+                          ? "border border-dashed border-primary text-primary"
+                          : "border border-border-strong/50 bg-surface text-on-surface hover:border-primary hover:bg-primary-container"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-variant/40 p-3">
-            <p className="text-xs text-muted">
-              Terapkan jam tanggal ini ke semua hari <strong>{WEEKDAYS_ID[selectedWeekday]}</strong> secara otomatis:
+          <section aria-label="Jam tersedia">
+            {dayRules.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border-strong/50 px-4 py-6 text-center text-sm text-muted">
+                Belum ada jam untuk tanggal ini. Ketuk jam di atas untuk menambah.
+              </p>
+            ) : (
+              <SlotList items={dayRules} onChange={updateRule} onRemove={removeRule} />
+            )}
+          </section>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <p className="text-sm text-on-surface-variant">
+              Ulangi jam ini setiap hari <strong>{WEEKDAYS_ID[selectedWeekday]}</strong>
             </p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="secondary" onClick={() => applyToMonths(1)}>
@@ -517,39 +549,12 @@ function WeeklyEditor({
       {weeklyRules.length === 0 ? (
         <p className="text-sm text-muted">Belum ada jadwal mingguan untuk hari {WEEKDAYS_ID[selectedDay]}.</p>
       ) : (
-        <ul className="space-y-2.5">
-          {weeklyRules.map(({ r, i }) => (
-            <li key={i} className="grid grid-cols-1 items-end gap-3 rounded-md border border-border p-3 sm:grid-cols-[1fr_1fr_1.3fr_auto]">
-              <TextField
-                label="Mulai"
-                type="time"
-                step={900}
-                value={r.start_time}
-                error={errors[`rules.${i}.start_time`]}
-                onChange={(e) => setRules((rs) => rs.map((x, k) => (k === i ? { ...x, start_time: e.target.value.slice(0, 5) } : x)))}
-              />
-              <TextField
-                label="Selesai"
-                type="time"
-                step={900}
-                value={r.end_time}
-                error={errors[`rules.${i}.end_time`]}
-                onChange={(e) => setRules((rs) => rs.map((x, k) => (k === i ? { ...x, end_time: e.target.value.slice(0, 5) } : x)))}
-              />
-              <SelectField
-                label="Layanan tersedia"
-                value={r.channel ?? "BOTH"}
-                options={CHANNEL_OPTIONS}
-                onChange={(e) =>
-                  setRules((rs) => rs.map((x, k) => (k === i ? { ...x, channel: e.target.value as ConsultationChannel } : x)))
-                }
-              />
-              <Button type="button" variant="ghost" icon="trash" onClick={() => setRules((rs) => rs.filter((_, k) => k !== i))}>
-                Hapus<SrOnly>aturan {WEEKDAYS_ID[r.weekday]} {r.start_time}</SrOnly>
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <SlotList
+          items={weeklyRules}
+          errors={errors}
+          onChange={(i, patch) => setRules((rs) => rs.map((x, k) => (k === i ? { ...x, ...patch } : x)))}
+          onRemove={(i) => setRules((rs) => rs.filter((_, k) => k !== i))}
+        />
       )}
     </Card>
   );

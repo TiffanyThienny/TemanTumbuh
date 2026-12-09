@@ -299,7 +299,7 @@ export function Tabs<T extends string>({
     refs.current[n]?.focus();
   };
   return (
-    <div role="tablist" aria-label={label} className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
+    <div role="tablist" aria-label={label} className="mb-4 flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--tt-color-border)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {tabs.map((t, i) => {
         const selected = t.value === value;
         return (
@@ -316,7 +316,7 @@ export function Tabs<T extends string>({
             tabIndex={selected ? 0 : -1}
             onKeyDown={(e) => onKey(e, i)}
             onClick={() => onChange(t.value)}
-            className={`-mb-px h-control shrink-0 rounded-t-md border-b-2 px-4 text-sm font-semibold whitespace-nowrap transition-colors duration-(--tt-motion-fast) ${
+            className={`h-control shrink-0 rounded-t-md border-b-2 px-4 text-sm font-semibold whitespace-nowrap transition-colors duration-(--tt-motion-fast) ${
               selected ? "border-primary text-primary" : "border-transparent text-muted hover:bg-surface-variant hover:text-on-surface"
             }`}
           >

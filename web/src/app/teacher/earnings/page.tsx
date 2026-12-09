@@ -7,7 +7,8 @@ import type { EarningTransaction, Payout } from "@/lib/api/types";
 import { formatDate, formatDateTime, formatIDR } from "@/lib/format";
 import { ORDER_TYPE_LABELS } from "@/lib/status";
 import { AsyncView, Banner, EmptyState, LoadingState } from "@/components/ui/states";
-import { PageHeader, StatCard, TabPanel, Tabs } from "@/components/ui/layout";
+import { PageHeader, TabPanel, Tabs } from "@/components/ui/layout";
+import { Icon } from "@/components/ui/icon";
 import { FilterToolbar, type ActiveFilter } from "@/components/ui/filter-toolbar";
 import { Button } from "@/components/ui/button";
 import { SimulatedPayoutLabel, StatusBadge } from "@/components/ui/badge";
@@ -30,6 +31,55 @@ function exportCsv(rows: EarningTransaction[]) {
   a.download = `pendapatan-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** Quick periods (local calendar dates, inclusive); "Semua" clears the range. */
+function presetRange(key: string, now = new Date()): { from: string; to: string } {
+  const today = ymd(now);
+  if (key === "month") return { from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: today };
+  if (key === "3m") return { from: ymd(new Date(now.getFullYear(), now.getMonth() - 2, 1)), to: today };
+  if (key === "year") return { from: ymd(new Date(now.getFullYear(), 0, 1)), to: today };
+  return { from: "", to: "" };
+}
+const PRESETS = [
+  { key: "all", label: "Semua waktu" },
+  { key: "month", label: "Bulan ini" },
+  { key: "3m", label: "3 bulan" },
+  { key: "year", label: "Tahun ini" },
+];
+
+/** One summary card: the available balance large, the other figures beside it (all from the API). */
+function EarningsSummaryCard({ s }: { s: { gross: number; commission: number; net: number; available: number; pending: number; paid_out: number } }) {
+  const side = [
+    { label: "Total bersih", value: s.net, hint: `Kotor ${formatIDR(s.gross)} · Komisi ${formatIDR(s.commission)}` },
+    { label: "Tertunda", value: s.pending, hint: "Belum diperoleh atau sedang dicairkan." },
+    { label: "Sudah dicairkan", value: s.paid_out, hint: "Diproses admin (simulasi)." },
+  ];
+  return (
+    <section aria-label="Ringkasan pendapatan" className="mb-6 grid grid-cols-1 overflow-hidden rounded-xl border border-border bg-surface shadow-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className="flex flex-col justify-center gap-1 bg-primary-container p-5 text-on-primary-container sm:p-6">
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          <Icon name="wallet" size={18} />
+          Saldo tersedia
+        </p>
+        <p className="font-friendly text-3xl leading-10 font-extrabold tabular-nums">{formatIDR(s.available)}</p>
+        <p className="text-xs">Sudah diperoleh dan menunggu pencairan oleh admin.</p>
+      </div>
+      <dl className="grid grid-cols-1 divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        {side.map((f) => (
+          <div key={f.label} className="min-w-0 p-5">
+            <dt className="text-[13px] font-semibold text-on-surface-variant">{f.label}</dt>
+            <dd className="mt-1">
+              <span className="block font-friendly text-xl leading-7 font-extrabold tabular-nums">{formatIDR(f.value)}</span>
+              <span className="mt-0.5 block text-xs text-muted">{f.hint}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
 }
 
 export default function TeacherEarningsPage() {
@@ -57,7 +107,26 @@ export default function TeacherEarningsPage() {
 
   return (
     <>
-      <PageHeader title="Pendapatan" description="Ringkasan dan rincian pendapatan dari penjualan materi dan konsultasi. Semua angka dihitung oleh server; pencairan pada fase ini adalah simulasi." />
+      <PageHeader title="Pendapatan" description="Pendapatan dari penjualan materi dan konsultasi, dihitung oleh server. Pencairan masih simulasi." />
+      <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Periode cepat">
+        {PRESETS.map((p) => {
+          const r = presetRange(p.key);
+          const on = from === r.from && to === r.to;
+          return (
+            <button
+              key={p.key}
+              type="button"
+              aria-pressed={on}
+              onClick={() => { setFrom(r.from); setTo(r.to); setPage(1); }}
+              className={`h-9 rounded-full px-4 text-sm font-semibold transition-colors duration-(--tt-motion-fast) ${
+                on ? "bg-primary text-on-primary" : "border border-border-strong/50 bg-surface text-on-surface-variant hover:bg-surface-variant"
+              }`}
+            >
+              {p.label}
+            </button>
+          );
+        })}
+      </div>
       <FilterToolbar active={active} onReset={resetRange} label="Rentang tanggal pendapatan">
         <TextField label="Dari tanggal" type="date" value={from} max={to || undefined} className="w-full sm:w-44" onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
         <TextField
@@ -71,14 +140,7 @@ export default function TeacherEarningsPage() {
         />
       </FilterToolbar>
       <AsyncView state={summary} rows={2}>
-        {(s) => (
-          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard icon="wallet" label="Total bersih" value={formatIDR(s.net)} hint={`Kotor ${formatIDR(s.gross)} · Komisi ${formatIDR(s.commission)}`} />
-            <StatCard icon="check" label="Tersedia" value={formatIDR(s.available)} hint="Sudah diperoleh dan belum masuk pencairan." />
-            <StatCard icon="schedule" label="Tertunda" value={formatIDR(s.pending)} hint="Belum diperoleh, atau sedang dalam pencairan." />
-            <StatCard icon="receipt" label="Sudah dicairkan" value={formatIDR(s.paid_out)} hint="Pencairan diproses admin (simulasi)." />
-          </div>
-        )}
+        {(s) => <EarningsSummaryCard s={s} />}
       </AsyncView>
       <Tabs
         id="earnings-section"
