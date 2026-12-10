@@ -155,7 +155,7 @@ class PoseGameTest {
 
     @Test
     fun timelineFindsActiveAndNextStep() {
-        val song = Songs.GARDEN
+        val song = Songs.ALL.first()
         assertNull(song.activeStep(0))
         assertEquals(0, song.nextStep(0))
         val inFirst = song.windowStart(0) + 100
@@ -166,13 +166,13 @@ class PoseGameTest {
 
     @Test
     fun synthRendersTheWholeSongDeterministically() {
-        val song = Songs.GARDEN
+        val song = Songs.ALL.first()
         val a = SongSynth.render(song)
         assertEquals(SongSynth.sampleCount(song), a.size)
         assertTrue(a.any { it > 10_000 })
         assertTrue(a.copyOfRange(a.size - 50, a.size).all { kotlin.math.abs(it.toInt()) < 2_000 })
         assertTrue(a.contentEquals(SongSynth.render(song)))
         assertEquals(440.0, SongSynth.frequency(69), 1e-9)
-        assertNotNull(Songs.ALL.firstOrNull { it.id == "stars" })
+        assertNotNull(Songs.ALL.firstOrNull { it.id == "move_party" })
     }
 }

@@ -1,5 +1,7 @@
 package id.temantumbuh.app.ui.motion
 
+import android.os.SystemClock
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.Role
@@ -76,6 +78,11 @@ import id.temantumbuh.app.domain.pose.Body
 import id.temantumbuh.app.domain.pose.CalibrationStatus
 import id.temantumbuh.app.domain.pose.CalibrationTracker
 import id.temantumbuh.app.domain.pose.PoseId
+import id.temantumbuh.app.domain.pose.RHYTHM_PERFECT_MS
+import id.temantumbuh.app.domain.pose.RhythmTracker
+import id.temantumbuh.app.domain.pose.cueStart
+import id.temantumbuh.app.domain.pose.cueEnd
+import id.temantumbuh.app.domain.pose.visibleCue
 import id.temantumbuh.app.domain.pose.Song
 import id.temantumbuh.app.domain.pose.SongLevel
 import id.temantumbuh.app.domain.pose.SongSynth
@@ -107,8 +114,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// "Gerak & Joget" (TT-036, ADR 0022): the child copies the guide character's moves to music in front of the
-// camera; MediaPipe Pose Landmarker scores each move on the device. The parent sets it up and supervises.
+// "Gerak & Joget" (ADR 0022): the player follows limb cues to music and MediaPipe Pose Landmarker scores
+// the moves on the device. The parent sets up the phone and supervises.
 
 private enum class Stage { MENU, PLAY, RESULT }
 private enum class Phase { CALIBRATE, COUNTDOWN, DANCE }
@@ -137,11 +144,16 @@ private fun poseCue(p: PoseId): Int = when (p) {
 
 @StringRes
 private fun songTitle(s: Song): Int = when (s.id) {
-    Songs.ANIMALS.id -> R.string.motion_song_animals
-    Songs.STARS.id -> R.string.motion_song_stars
-    Songs.ROBOT.id -> R.string.motion_song_robot
-    Songs.RAINBOW.id -> R.string.motion_song_rainbow
-    else -> R.string.motion_song_garden
+    Songs.SIDESTEP.id -> R.string.rhythm_song_sidestep
+    Songs.CLOUDS.id -> R.string.rhythm_song_clouds
+    Songs.RAINDROPS.id -> R.string.rhythm_song_raindrops
+    Songs.KITES.id -> R.string.rhythm_song_kites
+    Songs.COMET.id -> R.string.rhythm_song_comet
+    Songs.HIGH_FIVE.id -> R.string.motion_song_high_five
+    Songs.PARADE.id -> R.string.motion_song_parade
+    Songs.SWAY.id -> R.string.motion_song_sway
+    Songs.MOVE_PARTY.id -> R.string.motion_song_move_party
+    else -> R.string.motion_song_morning
 }
 
 @StringRes
@@ -158,27 +170,36 @@ private fun ratingText(r: StepRating): Int = when (r) {
     StepRating.TRY_AGAIN -> R.string.motion_feedback_try
 }
 
+@StringRes
+private fun rhythmRatingText(rating: StepRating): Int = when (rating) {
+    StepRating.GREAT -> R.string.rhythm_perfect
+    StepRating.GOOD -> R.string.rhythm_good
+    StepRating.TRY_AGAIN -> R.string.rhythm_miss
+}
+
 @Composable
 fun MotionGameScreen(onBack: () -> Unit) {
     var stage by rememberSaveable { mutableStateOf(Stage.MENU) }
-    var songId by rememberSaveable { mutableStateOf(Songs.GARDEN.id) }
+    var songId by rememberSaveable { mutableStateOf(Songs.MORNING.id) }
     var music by rememberSaveable { mutableStateOf(true) }
     var voice by rememberSaveable { mutableStateOf(true) }
     var interrupted by rememberSaveable { mutableStateOf(false) }
     var judges by remember { mutableStateOf<List<StepJudge>?>(null) }
     var round by remember { mutableIntStateOf(0) }
-    val song = Songs.ALL.firstOrNull { it.id == songId } ?: Songs.GARDEN
+    val song = Songs.ALL.firstOrNull { it.id == songId } ?: Songs.ALL.first()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val resumed = lifecycle == Lifecycle.State.RESUMED
+    val foreground = lifecycle.isAtLeast(Lifecycle.State.STARTED)
+    val scroll = rememberScrollState()
 
     // Leaving the app mid-dance stops the camera and the music; the parent starts again from the menu.
-    LaunchedEffect(resumed) { if (!resumed && stage == Stage.PLAY) { stage = Stage.MENU; interrupted = true } }
+    LaunchedEffect(foreground) { if (!foreground && stage == Stage.PLAY) { stage = Stage.MENU; interrupted = true } }
+    LaunchedEffect(stage) { scroll.scrollTo(0) }
     if (stage == Stage.RESULT && judges == null) stage = Stage.MENU
     BackHandler(enabled = stage != Stage.MENU) { stage = Stage.MENU }
 
     Column(Modifier.fillMaxSize()) {
         TtTopBar(stringResource(R.string.motion_title), onBack = { if (stage == Stage.MENU) onBack() else stage = Stage.MENU })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             ContentWidth {
                 Column(Modifier.fillMaxWidth().padding(TtSpacing.learningScreen), verticalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
                     when (stage) {
@@ -188,7 +209,7 @@ fun MotionGameScreen(onBack: () -> Unit) {
                             onStart = { interrupted = false; round++; stage = Stage.PLAY },
                         )
                         Stage.PLAY -> key(round) {
-                            DanceStage(song, music, voice, onStop = { stage = Stage.MENU }) { finished ->
+                            DanceStage(song, music, voice, onStop = { stage = Stage.MENU }, onRestart = { round++ }) { finished ->
                                 judges = finished
                                 stage = Stage.RESULT
                             }
@@ -266,10 +287,11 @@ private fun MotionMenu(
         chosen.steps.forEachIndexed { i, step ->
             Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
                 Box(Modifier.size(64.dp).background(cs.surfaceVariant, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
-                    DanceBuddy(step.pose, Modifier.size(52.dp))
+                    if (step.motion != null) Text(step.motion.arrow, style = MaterialTheme.typography.headlineMedium)
+                    else DanceBuddy(step.pose, Modifier.size(52.dp))
                 }
                 Text(
-                    "${i + 1}. ${stringResource(poseName(step.pose))}",
+                    "${i + 1}. ${step.motion?.instruction() ?: stringResource(poseName(step.pose))}",
                     style = MaterialTheme.typography.labelSmall, color = muted, textAlign = TextAlign.Center, maxLines = 2,
                 )
             }
@@ -301,10 +323,18 @@ private fun SongRow(s: Song, isSelected: Boolean, onClick: () -> Unit) {
     ) {
         Row(Modifier.padding(TtSpacing.s3), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
             Box(Modifier.size(52.dp).background(if (isSelected) cs.surface else cs.surfaceVariant, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
-                DanceBuddy(s.steps.first().pose, Modifier.size(44.dp))
+                val move = s.steps.first().motion
+                if (move != null) Text(move.arrow, style = MaterialTheme.typography.headlineMedium)
+                else DanceBuddy(s.steps.first().pose, Modifier.size(44.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
                 Text(stringResource(songTitle(s)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (s.hasVocals) {
+                    Text(
+                        stringResource(R.string.motion_song_vocals),
+                        style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText,
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
                     TtBadge(stringResource(levelName(s.level)), tone)
                     Text(
@@ -324,13 +354,13 @@ private fun SongRow(s: Song, isSelected: Boolean, onClick: () -> Unit) {
 
 // ================================================================ dance
 
-private class Feedback(val rating: StepRating, val atMs: Long)
+private class Feedback(val rating: StepRating, val atMs: Long, val rhythm: Boolean = false)
 
 /** Holder so dispose can stop whatever clock is running at that moment. */
 private class ClockHolder { var clock: DanceClock? = null }
 
 @Composable
-private fun DanceStage(song: Song, music: Boolean, voice: Boolean, onStop: () -> Unit, onFinished: (List<StepJudge>) -> Unit) {
+private fun DanceStage(song: Song, music: Boolean, voice: Boolean, onStop: () -> Unit, onRestart: () -> Unit, onFinished: (List<StepJudge>) -> Unit) {
     val context = LocalContext.current
     val language = AppLocale.language
     val tts = remember(context) { TtsController(context) }
@@ -343,10 +373,21 @@ private fun DanceStage(song: Song, music: Boolean, voice: Boolean, onStop: () ->
 
     // Music is rendered once per song on a background thread (about a second).
     val pcm by produceState<ShortArray?>(null, song, music) {
-        value = if (music) withContext(Dispatchers.Default) { SongSynth.render(song) } else ShortArray(0)
+        value = if (music) {
+            val vocals = if (song.hasVocals) withContext(Dispatchers.IO) {
+                try {
+                    context.assets.open("dance/${song.id}.pcm").use { SongSynth.decodeVocalPcm(it.readBytes()) }
+                } catch (e: java.io.IOException) {
+                    Log.w("DanceStage", "Vocal track unavailable for ${song.id}", e)
+                    null
+                }
+            } else null
+            withContext(Dispatchers.Default) { SongSynth.render(song, vocals = vocals) }
+        } else ShortArray(0)
     }
     val tracker = remember { CalibrationTracker() }
     val judges = remember { song.steps.map { StepJudge(it) } }
+    val rhythm = remember { song.steps.map { it.motion?.let(::RhythmTracker) } }
     var phase by remember { mutableStateOf(Phase.CALIBRATE) }
     var calStatus by remember { mutableStateOf(CalibrationStatus.NOT_VISIBLE) }
     var calProgress by remember { mutableFloatStateOf(0f) }
@@ -356,17 +397,17 @@ private fun DanceStage(song: Song, music: Boolean, voice: Boolean, onStop: () ->
     var liveScore by remember { mutableStateOf<Int?>(null) }
     var feedback by remember { mutableStateOf<Feedback?>(null) }
     var cameraError by remember { mutableStateOf<ObjectCameraError?>(null) }
-    var attempt by remember { mutableIntStateOf(0) }
 
     val ready = stringResource(R.string.motion_ready)
     val numbers = listOf(stringResource(R.string.motion_one), stringResource(R.string.motion_two), stringResource(R.string.motion_three))
     val go = stringResource(R.string.motion_go)
-    val cues = PoseId.entries.associateWith { stringResource(poseCue(it)) }
+    val cues = song.steps.map { it.motion?.instruction() ?: stringResource(poseCue(it.pose)) }
     val praise = StepRating.entries.associateWith { stringResource(ratingText(it)) }
+    val timingPraise = StepRating.entries.associateWith { stringResource(rhythmRatingText(it)) }
 
     // Countdown "Siap? 3, 2, 1, Mulai!", then the music (and the clock) starts.
-    LaunchedEffect(phase) {
-        if (phase != Phase.COUNTDOWN) return@LaunchedEffect
+    LaunchedEffect(phase, cameraError) {
+        if (cameraError != null || phase != Phase.COUNTDOWN) return@LaunchedEffect
         snapshotFlow { pcm }.first { it != null }
         countdown = 4; say(ready); delay(1_000)
         for (n in 3 downTo 1) { countdown = n; say(numbers[n - 1]); delay(1_000) }
@@ -384,9 +425,9 @@ private fun DanceStage(song: Song, music: Boolean, voice: Boolean, onStop: () ->
         }
     }
 
-    // Dance loop: follows the clock every frame, speaks each cue one beat early, closes missed moves.
-    LaunchedEffect(phase) {
-        if (phase != Phase.DANCE) return@LaunchedEffect
+    // Follow audio playback, announce cues during their lead-in, and close missed moves.
+    LaunchedEffect(phase, cameraError) {
+        if (cameraError != null || phase != Phase.DANCE) return@LaunchedEffect
         val clock = holder.clock ?: return@LaunchedEffect
         var cued = -1
         var closed = -1
@@ -394,11 +435,12 @@ private fun DanceStage(song: Song, music: Boolean, voice: Boolean, onStop: () ->
             withFrameMillis { }
             val t = clock.nowMs()
             now = t
-            val upcoming = song.steps.indices.firstOrNull { it > cued && t >= song.windowStart(it) - song.beatMs.toLong() }
-            if (upcoming != null) { cued = upcoming; say(cues.getValue(song.steps[upcoming].pose)) }
-            while (closed + 1 < song.steps.size && t >= song.windowEnd(closed + 1)) {
+            val upcoming = song.steps.indices.firstOrNull { it > cued && t >= song.cueStart(it) && t < song.cueEnd(it) }
+            if (upcoming != null) { cued = upcoming; say(cues[upcoming]) }
+            // Give in-flight camera frames a chance to arrive before marking the cue missed.
+            while (closed + 1 < song.steps.size && t >= song.cueEnd(closed + 1) + 250) {
                 closed++
-                if (!judges[closed].passed) feedback = Feedback(StepRating.TRY_AGAIN, t)
+                if (!judges[closed].passed) feedback = Feedback(StepRating.TRY_AGAIN, t, song.steps[closed].motion != null)
                 liveScore = null
             }
             if (t >= song.durationMs) {
@@ -418,10 +460,21 @@ private fun DanceStage(song: Song, music: Boolean, voice: Boolean, onStop: () ->
                 if (calStatus == CalibrationStatus.DONE) phase = Phase.COUNTDOWN
             }
             Phase.DANCE -> holder.clock?.let { clock ->
-                val t = clock.nowMs()
-                val i = song.activeStep(t)
+                val playback = clock.nowMs()
+                val t = playback - (SystemClock.elapsedRealtime() - f.timeMs).coerceAtLeast(0)
+                val i = song.visibleCue(t)
                 if (i == null) liveScore = null
-                else {
+                else if (rhythm[i] != null) {
+                    val judge = judges[i]
+                    if (!judge.passed) {
+                        val rating = rhythm[i]?.observe(f.body, t, song.windowStart(i), tracker.calibration)
+                        if (rating != null) {
+                            judge.acceptRhythm(rating)
+                            feedback = Feedback(rating, playback, true)
+                            say(timingPraise.getValue(rating))
+                        }
+                    }
+                } else {
                     val score = f.body?.let { scorePose(song.steps[i].pose, it, tracker.calibration) }
                     liveScore = score
                     if (judges[i].observe(score, t)) {
@@ -443,15 +496,29 @@ private fun DanceStage(song: Song, music: Boolean, voice: Boolean, onStop: () ->
                 CenterMessage(
                     stringResource(if (err == ObjectCameraError.CAMERA) R.string.camera_open_failed else R.string.detection_failed),
                     stringResource(R.string.action_retry),
-                ) { cameraError = null; attempt++ }
+                ) { onRestart() }
             } else {
-                key(attempt) { PoseCamera(onFrame = onFrame, onError = { cameraError = it }, modifier = Modifier.fillMaxSize()) }
+                PoseCamera(onFrame = onFrame, onError = {
+                    holder.clock?.stop()
+                    tts.stop()
+                    countdown = null
+                    cameraError = it
+                }, modifier = Modifier.fillMaxSize())
+            }
+            if (err == null && phase == Phase.DANCE && countdown == null) {
+                val index = song.visibleCue(now)
+                val move = index?.let { song.steps[it].motion }
+                if (index != null && move != null) {
+                    val target = song.windowStart(index)
+                    val progress = ((now - song.cueStart(index)).toFloat() / (target - song.cueStart(index))).coerceIn(0f, 1f)
+                    RhythmCue(move, progress, kotlin.math.abs(now - target) <= RHYTHM_PERFECT_MS)
+                }
             }
             countdown?.let { c ->
                 CountdownBubble(c, if (c == 4) ready else if (c == 0) go else c.toString(), Modifier.align(Alignment.Center))
             }
             feedback?.takeIf { phase == Phase.DANCE && countdown == null && now - it.atMs < 1_400 }?.let { fb ->
-                key(fb) { FeedbackBurst(fb.rating, praise.getValue(fb.rating), Modifier.align(Alignment.Center)) }
+                key(fb) { FeedbackBurst(fb.rating, (if (fb.rhythm) timingPraise else praise).getValue(fb.rating), Modifier.align(Alignment.Center)) }
             }
         }
     }
@@ -479,17 +546,24 @@ private fun DanceStage(song: Song, music: Boolean, voice: Boolean, onStop: () ->
             )
         }
         Phase.COUNTDOWN -> {
-            GuideRow(song.steps.first().pose, isNow = false, bounce = 0f)
+            val first = song.steps.first()
+            if (first.motion != null) Text(first.motion.instruction(), style = MaterialTheme.typography.titleLarge)
+            else GuideRow(first.pose, isNow = false, bounce = 0f)
             if (pcm == null) Text(stringResource(R.string.motion_preparing_music), color = TtTheme.colors.mutedText)
         }
         Phase.DANCE -> {
-            val active = song.activeStep(now)
-            val next = song.nextStep(now)
-            val shown = active ?: next
+            val cue = song.visibleCue(now)
+            val shown = cue ?: song.steps.indices.firstOrNull { song.cueStart(it) > now }
+            val motion = shown?.let { song.steps[it].motion }
+            val active = cue?.takeIf { song.steps[it].motion == null }
             val phaseInBeat = ((now % song.beatMs) / song.beatMs).toFloat()
             val bounce = (1f - phaseInBeat).let { it * it }
             if (shown != null) {
-                GuideRow(song.steps[shown].pose, isNow = active != null, bounce = bounce)
+                if (motion == null) GuideRow(song.steps[shown].pose, isNow = active != null, bounce = bounce)
+                else {
+                    Text(motion.instruction(), style = MaterialTheme.typography.titleLarge)
+                    if (cue != null && lastBody == null) TtBanner(stringResource(R.string.motion_not_visible), BadgeTone.WARNING)
+                }
                 Text(
                     stringResource(R.string.motion_step_of, shown + 1, song.steps.size),
                     style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
@@ -619,13 +693,15 @@ private fun DanceResultView(judges: List<StepJudge>, onAgain: () -> Unit, onMenu
     judges.forEachIndexed { i, j ->
         TtCard {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
-                DanceBuddy(j.step.pose, Modifier.size(48.dp))
+                val move = j.step.motion
+                if (move != null) Text(move.arrow, style = MaterialTheme.typography.headlineMedium)
+                else DanceBuddy(j.step.pose, Modifier.size(48.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("${i + 1}. " + stringResource(poseName(j.step.pose)), style = MaterialTheme.typography.titleSmall)
-                    Text(stringResource(R.string.motion_best_score, j.best, j.step.threshold), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
+                    Text("${i + 1}. " + (move?.instruction() ?: stringResource(poseName(j.step.pose))), style = MaterialTheme.typography.titleSmall)
+                    if (move == null) Text(stringResource(R.string.motion_best_score, j.best, j.step.threshold), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
                 }
                 TtBadge(
-                    stringResource(ratingText(j.rating)),
+                    stringResource(if (move != null) rhythmRatingText(j.rating) else ratingText(j.rating)),
                     if (j.passed) BadgeTone.SUCCESS else BadgeTone.NEUTRAL,
                 )
             }

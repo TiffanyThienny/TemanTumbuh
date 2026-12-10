@@ -16,11 +16,16 @@ import kotlin.math.min
 internal class DanceClock(private val samples: ShortArray?, private val sampleRate: Int, private val volume: Float = 0.6f) {
     private var track: AudioTrack? = null
     private var startedAt = 0L
+    private var lastPosition = 0L
+    private var lastProgressAt = 0L
+    private var fallbackStart: Long? = null
     @Volatile private var stopped = false
+    @Volatile private var writeFailed = false
     private var writer: Thread? = null
 
     fun start() {
         startedAt = SystemClock.elapsedRealtime()
+        lastProgressAt = startedAt
         val pcm = samples ?: return
         try {
             val minBuffer = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -30,19 +35,24 @@ internal class DanceClock(private val samples: ShortArray?, private val sampleRa
                 .setBufferSizeInBytes(maxOf(minBuffer, sampleRate / 5 * 2))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
+            track = t
             t.setVolume(volume)
             t.play()
-            track = t
             writer = thread(name = "dance-music", isDaemon = true) {
                 var offset = 0
                 while (!stopped && offset < pcm.size) {
-                    val n = t.write(pcm, offset, min(2048, pcm.size - offset))
-                    if (n <= 0) break
+                    val n = try { t.write(pcm, offset, min(2048, pcm.size - offset)) }
+                    catch (_: IllegalStateException) { AudioTrack.ERROR_INVALID_OPERATION }
+                    if (n <= 0) {
+                        writeFailed = true
+                        break
+                    }
                     offset += n
                 }
             }
         } catch (e: Exception) {
             Log.w("DanceClock", "Music unavailable, using the plain clock", e)
+            track?.release()
             track = null
         }
     }
@@ -50,12 +60,22 @@ internal class DanceClock(private val samples: ShortArray?, private val sampleRa
     /** Milliseconds since the song started. */
     fun nowMs(): Long {
         val t = track
+        val now = SystemClock.elapsedRealtime()
+        fallbackStart?.let { return now - it }
         if (t != null && !stopped) {
             try {
-                return t.playbackHeadPosition.toLong() * 1000 / sampleRate
+                val position = t.playbackHeadPosition.toLong() * 1000 / sampleRate
+                if (position > lastPosition) {
+                    lastPosition = position
+                    lastProgressAt = now
+                }
+                if (!writeFailed && now - lastProgressAt < 1_200) return lastPosition
             } catch (_: IllegalStateException) { /* fall through */ }
+            fallbackStart = now - lastPosition
+            runCatching { t.pause() }
+            return now - checkNotNull(fallbackStart)
         }
-        return SystemClock.elapsedRealtime() - startedAt
+        return now - startedAt
     }
 
     fun stop() {

@@ -1,5 +1,7 @@
 package id.temantumbuh.app.domain.pose
 
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -10,8 +12,7 @@ import kotlin.math.sin
 
 /**
  * Renders a [Song] to 16-bit mono PCM (TT-036): a soft marimba-like melody, a round bass on every beat and a
- * light tick on the beat. Everything is generated from the song data, so no music file or licence is involved.
- * Deterministic: the same song always renders the same samples.
+ * percussion and optional vocals. Given the same notes and vocal stem, the mix is deterministic.
  */
 object SongSynth {
     const val SAMPLE_RATE = 22_050
@@ -22,7 +23,12 @@ object SongSynth {
     fun sampleCount(song: Song, sampleRate: Int = SAMPLE_RATE): Int =
         ((song.durationMs + TAIL_MS) * sampleRate / 1000).toInt()
 
-    fun render(song: Song, sampleRate: Int = SAMPLE_RATE): ShortArray {
+    internal fun decodeVocalPcm(bytes: ByteArray): ShortArray {
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        return ShortArray(buffer.remaining()).also { buffer.get(it) }
+    }
+
+    fun render(song: Song, sampleRate: Int = SAMPLE_RATE, vocals: ShortArray? = null): ShortArray {
         val out = FloatArray(sampleCount(song, sampleRate))
         val beat = song.beatMs * sampleRate / 1000.0
         val eighth = beat / 2
@@ -36,11 +42,19 @@ object SongSynth {
             // Bass: the bar's root, an octave pattern on beats 1 and 3.
             val root = song.bassRoots[(b / 4) % song.bassRoots.size] + if (b % 2 == 1) 12 else 0
             addTone(out, start, (beat * 0.95).roundToInt(), frequency(root), 0.22f, 3.5, harmonic = 0.15f, sampleRate)
-            addTick(out, start, if (b % 4 == 0) 0.10f else 0.06f, sampleRate, seed = b)
+            if (b % 2 == 0) addKick(out, start, sampleRate, if (b % 4 == 0) .34f else .27f)
+            else addTick(out, start, .20f, sampleRate, seed = b)
+            addTick(out, start + eighth.roundToInt(), .06f, sampleRate, seed = b + song.totalBeats)
         }
         // Fade out over the tail, then normalise to 80% of full scale.
         val fadeFrom = (song.durationMs * sampleRate / 1000).toInt()
         for (i in fadeFrom until out.size) out[i] *= 1f - (i - fadeFrom).toFloat() / (out.size - fadeFrom)
+        if (vocals != null) {
+            require(sampleRate == SAMPLE_RATE) { "Vocal stems use the default sample rate" }
+            for (i in out.indices) {
+                out[i] = out[i] * .60f + (vocals.getOrNull(i) ?: 0).toFloat() / Short.MAX_VALUE * .76f
+            }
+        }
         val peak = out.maxOfOrNull { abs(it) }?.takeIf { it > 1e-6f } ?: 1f
         val gain = 0.8f / peak
         return ShortArray(out.size) { (out[it] * gain * Short.MAX_VALUE).roundToInt().coerceIn(-32767, 32767).toShort() }
@@ -55,6 +69,15 @@ object SongSynth {
             val env = min(1.0, n / attack) * exp(-t * decay)
             val w = 2 * PI * freq * t
             out[i] += (amp * env * (sin(w) + harmonic * sin(2 * w))).toFloat()
+        }
+    }
+
+    private fun addKick(out: FloatArray, start: Int, sampleRate: Int, amp: Float) {
+        val end = min(out.size, start + (sampleRate * .18).toInt())
+        for (i in start until end) {
+            val t = (i - start).toDouble() / sampleRate
+            val phase = 2 * PI * (48 * t + 1.5 * (1 - exp(-65 * t)))
+            out[i] += (amp * sin(phase) * exp(-24 * t)).toFloat()
         }
     }
 

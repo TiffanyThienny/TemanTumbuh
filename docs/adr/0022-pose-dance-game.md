@@ -1,5 +1,7 @@
 # ADR 0022: Pose dance game ("Gerak & Joget"), on-device body pose estimation
 
+The Android rhythm update keeps this camera and calibration flow. Top cues use the matching hand and bottom cues use the matching foot. An arrow shows the vertical direction. Camera landmarks keep the player's anatomical left/right identity when the preview is mirrored. A move must travel from its start position to its end position near the target beat, within 165 ms for Perfect or 420 ms for Good. The ten-song catalog combines original synthesized backing tracks with five bundled Indonesian vocal stems. The original lyrics and the eSpeak NG/FFmpeg rendering process are in `android/tools/render_dance_vocals.py`.
+
 Status: accepted (2026-12-08, human approval in TT-036). Amends [ADR 0008](0008-object-detection-only-ai.md): body pose estimation for the dance game becomes the second allowed on-device AI capability. Everything else in ADR 0008 still applies. The deprecated finger-count gesture simulation stays deprecated, and this ADR does not revive it.
 
 ## Context
@@ -29,8 +31,8 @@ The pasted idea mentioned MediaPipe Pose with TensorFlow.js (a web stack) and YO
   - Every choreography step has its own threshold (55–80) and hold time (0–2 s), and a beat window.
   - A move passes when the score stays at or above the threshold for the hold time inside its window.
   - Both arms or legs must take part in symmetric moves.
-- **Music:** three original songs (easy 84 BPM, medium 96 BPM, lively 110 BPM).
-  - The audio is synthesised on the device from note data (`SongSynth`). No recorded or copyrighted music is bundled.
+- **Music:** ten original songs at easy, medium, and lively tempos.
+  - The accompaniment is synthesised on the device from note data (`SongSynth`). Selected songs mix in the pre-rendered vocal stems.
   - The music playback position is the game clock. Music can be turned off.
 - **Flow:** choose song → calibrate → animated "Siap? 3, 2, 1, Mulai!" → dance → result.
   - During the dance, the guide character "Tumbu" shows the next move one beat early, and TTS speaks the cue.

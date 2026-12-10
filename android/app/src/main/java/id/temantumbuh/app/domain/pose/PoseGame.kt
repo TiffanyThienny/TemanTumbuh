@@ -309,11 +309,14 @@ enum class SongLevel { EASY, MEDIUM, LIVELY }
  * One move of a choreography: the [pose] must reach [threshold] and stay there for [holdMs] within the window
  * that opens on beat [atBeat] and lasts [windowBeats] beats. Thresholds differ per pose and per song.
  */
-data class DanceStep(val pose: PoseId, val atBeat: Int, val windowBeats: Int, val holdMs: Long, val threshold: Int)
+data class DanceStep(
+    val pose: PoseId, val atBeat: Int, val windowBeats: Int, val holdMs: Long, val threshold: Int,
+    val motion: RhythmMove? = null,
+)
 
 /**
  * A song: tempo, length, choreography and an original melody (MIDI note per eighth, 0 = rest) with one bass
- * root per bar. The audio is synthesised on the device ([SongSynth]); no recorded music is bundled.
+ * root per bar. [SongSynth] generates the backing track and mixes the bundled vocal stem when supplied.
  */
 data class Song(
     val id: String,
@@ -323,6 +326,7 @@ data class Song(
     val steps: List<DanceStep>,
     val melody: List<Int>,
     val bassRoots: List<Int>,
+    val hasVocals: Boolean = false,
 ) {
     val beatMs: Double get() = 60_000.0 / bpm
     fun timeOfBeat(beat: Double): Long = (beat * beatMs).roundToInt().toLong()
@@ -338,118 +342,112 @@ data class Song(
 }
 
 object Songs {
-    /** "Kebun Ceria": slow, wide windows, gentle thresholds (55–70). */
-    val GARDEN = Song(
-        id = "garden", bpm = 84, level = SongLevel.EASY, totalBeats = 64,
-        steps = listOf(
-            DanceStep(PoseId.HANDS_UP, 8, 6, 800, 60),
-            DanceStep(PoseId.AIRPLANE, 16, 6, 800, 60),
-            DanceStep(PoseId.SQUAT, 24, 6, 600, 55),
-            DanceStep(PoseId.CLAP_UP, 32, 6, 600, 60),
-            DanceStep(PoseId.STORK, 40, 8, 1_500, 70),
-            DanceStep(PoseId.HANDS_UP, 52, 6, 800, 60),
-        ),
-        melody = listOf(
-            64, 0, 67, 0, 69, 67, 64, 0,
-            62, 0, 64, 0, 67, 0, 0, 0,
-            64, 0, 67, 0, 72, 69, 67, 0,
-            69, 67, 64, 62, 60, 0, 0, 0,
-        ),
-        bassRoots = listOf(48, 45, 41, 43),
+    val MORNING = Song(
+        id = "morning", bpm = 84, level = SongLevel.EASY, totalBeats = 48,
+        steps = rhythmSteps(listOf(4, 10, 16, 22, 28, 34, 40)),
+        melody = listOf(72, 0, 74, 0, 76, 0, 0, 0, 67, 0, 69, 0, 72, 0, 0, 0),
+        bassRoots = listOf(48, 43, 45, 41),
+        hasVocals = true,
     )
 
-    /** "Hewan Menari": medium tempo, adds star and jump (60–75). */
-    val ANIMALS = Song(
-        id = "animals", bpm = 96, level = SongLevel.MEDIUM, totalBeats = 64,
-        steps = listOf(
-            DanceStep(PoseId.AIRPLANE, 8, 5, 800, 65),
-            DanceStep(PoseId.STAR, 14, 5, 800, 65),
-            DanceStep(PoseId.SQUAT, 20, 5, 700, 60),
-            DanceStep(PoseId.STORK, 26, 7, 2_000, 75),
-            DanceStep(PoseId.CLAP_UP, 34, 5, 600, 65),
-            DanceStep(PoseId.JUMP, 40, 4, 0, 70),
-            DanceStep(PoseId.STAR, 46, 5, 800, 70),
-            DanceStep(PoseId.HANDS_UP, 52, 5, 800, 65),
-        ),
+    val HIGH_FIVE = Song(
+        id = "high_five", bpm = 88, level = SongLevel.EASY, totalBeats = 48,
+        steps = rhythmSteps(listOf(4, 9, 14, 20, 25, 30, 36, 41)),
+        melody = listOf(69, 0, 67, 69, 74, 0, 0, 0, 66, 0, 69, 0, 71, 0, 0, 0),
+        bassRoots = listOf(50, 47, 43, 45),
+        hasVocals = true,
+    )
+
+    val PARADE = Song(
+        id = "parade", bpm = 96, level = SongLevel.MEDIUM, totalBeats = 48,
+        steps = rhythmSteps(listOf(4, 8, 13, 17, 22, 26, 31, 35, 40)),
+        melody = listOf(67, 67, 0, 71, 74, 0, 0, 0, 72, 0, 74, 72, 67, 0, 0, 0),
+        bassRoots = listOf(43, 48, 52, 50),
+        hasVocals = true,
+    )
+
+    val SWAY = Song(
+        id = "sway", bpm = 100, level = SongLevel.MEDIUM, totalBeats = 48,
+        steps = rhythmSteps(listOf(4, 8, 12, 17, 21, 25, 30, 34, 38, 42)),
+        melody = listOf(76, 0, 72, 0, 74, 76, 0, 0, 77, 0, 76, 0, 72, 74, 0, 0),
+        bassRoots = listOf(48, 41, 45, 43),
+        hasVocals = true,
+    )
+
+    val MOVE_PARTY = Song(
+        id = "move_party", bpm = 110, level = SongLevel.LIVELY, totalBeats = 56,
+        steps = rhythmSteps((4..48 step 4).toList()),
+        melody = listOf(69, 72, 0, 72, 76, 0, 74, 0, 67, 71, 0, 74, 79, 0, 0, 0),
+        bassRoots = listOf(45, 43, 41, 47),
+        hasVocals = true,
+    )
+
+    val SIDESTEP = Song(
+        id = "sidestep", bpm = 104, level = SongLevel.MEDIUM, totalBeats = 48,
+        steps = rhythmSteps((4..36 step 4).toList()),
         melody = listOf(
-            60, 64, 67, 64, 69, 0, 67, 0,
-            64, 67, 72, 67, 69, 0, 0, 0,
-            72, 69, 67, 64, 62, 64, 67, 0,
-            64, 62, 60, 62, 60, 0, 0, 0,
+            69, 0, 72, 76, 74, 72, 69, 0,
+            67, 0, 69, 72, 74, 0, 72, 67,
+            65, 69, 72, 0, 76, 74, 72, 0,
+            67, 71, 74, 0, 72, 69, 67, 0,
+        ),
+        bassRoots = listOf(45, 43, 41, 43),
+    )
+
+    val CLOUDS = Song(
+        id = "clouds", bpm = 80, level = SongLevel.EASY, totalBeats = 48,
+        steps = rhythmSteps(listOf(4, 10, 16, 22, 28, 34, 40)),
+        melody = listOf(
+            62, 0, 66, 0, 69, 0, 66, 0,
+            67, 0, 71, 0, 74, 0, 71, 0,
+            69, 0, 66, 64, 62, 0, 66, 0,
+            64, 0, 61, 0, 62, 0, 0, 0,
+        ),
+        bassRoots = listOf(50, 43, 47, 45),
+    )
+
+    val RAINDROPS = Song(
+        id = "raindrops", bpm = 92, level = SongLevel.EASY, totalBeats = 48,
+        steps = rhythmSteps(listOf(4, 9, 14, 20, 25, 30, 36, 41)),
+        melody = listOf(
+            76, 0, 72, 76, 79, 0, 76, 74,
+            77, 0, 74, 77, 81, 0, 77, 74,
+            79, 76, 0, 72, 76, 0, 74, 72,
+            74, 0, 71, 74, 72, 0, 0, 0,
         ),
         bassRoots = listOf(48, 41, 45, 43),
     )
 
-    /** "Lompat Bintang": lively, short windows, stricter thresholds (65–80). */
-    val STARS = Song(
-        id = "stars", bpm = 110, level = SongLevel.LIVELY, totalBeats = 72,
-        steps = listOf(
-            DanceStep(PoseId.JUMP, 8, 4, 0, 70),
-            DanceStep(PoseId.STAR, 13, 4, 600, 70),
-            DanceStep(PoseId.CLAP_UP, 18, 4, 500, 70),
-            DanceStep(PoseId.SQUAT, 23, 4, 600, 65),
-            DanceStep(PoseId.JUMP, 28, 4, 0, 75),
-            DanceStep(PoseId.AIRPLANE, 33, 4, 600, 70),
-            DanceStep(PoseId.STORK, 38, 7, 2_000, 80),
-            DanceStep(PoseId.HANDS_UP, 46, 4, 600, 70),
-            DanceStep(PoseId.JUMP, 51, 4, 0, 75),
-            DanceStep(PoseId.STAR, 56, 5, 800, 75),
-            DanceStep(PoseId.SQUAT, 62, 4, 600, 65),
-            DanceStep(PoseId.CLAP_UP, 67, 4, 500, 70),
-        ),
+    val KITES = Song(
+        id = "kites", bpm = 108, level = SongLevel.MEDIUM, totalBeats = 48,
+        steps = rhythmSteps(listOf(4, 8, 13, 17, 22, 26, 31, 35, 40)),
         melody = listOf(
-            67, 67, 69, 67, 72, 0, 69, 67,
-            64, 64, 67, 64, 69, 0, 0, 0,
-            72, 72, 74, 72, 69, 67, 64, 67,
-            69, 67, 64, 62, 60, 0, 60, 0,
+            67, 71, 74, 0, 76, 0, 74, 71,
+            69, 72, 76, 0, 79, 76, 72, 0,
+            74, 71, 67, 71, 76, 74, 0, 71,
+            69, 73, 76, 0, 74, 69, 67, 0,
         ),
-        bassRoots = listOf(48, 45, 41, 43),
+        bassRoots = listOf(43, 48, 52, 50),
     )
 
-    /** "Robot Lucu": slow and stiff like a robot; easy windows and thresholds (55–70). */
-    val ROBOT = Song(
-        id = "robot", bpm = 88, level = SongLevel.EASY, totalBeats = 64,
-        steps = listOf(
-            DanceStep(PoseId.AIRPLANE, 8, 6, 800, 60),
-            DanceStep(PoseId.HANDS_UP, 16, 6, 800, 60),
-            DanceStep(PoseId.CLAP_UP, 24, 6, 600, 60),
-            DanceStep(PoseId.SQUAT, 32, 6, 600, 55),
-            DanceStep(PoseId.AIRPLANE, 40, 6, 800, 60),
-            DanceStep(PoseId.STORK, 48, 8, 1_500, 70),
-        ),
+    val COMET = Song(
+        id = "comet", bpm = 116, level = SongLevel.LIVELY, totalBeats = 56,
+        steps = rhythmSteps(listOf(4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48)),
         melody = listOf(
-            60, 0, 62, 0, 64, 0, 0, 0,
-            67, 67, 0, 64, 62, 0, 0, 0,
-            60, 0, 64, 0, 67, 0, 72, 0,
-            71, 0, 67, 0, 62, 0, 0, 0,
+            64, 67, 71, 76, 71, 67, 64, 0,
+            62, 66, 69, 74, 69, 66, 62, 0,
+            60, 64, 67, 72, 76, 72, 67, 64,
+            71, 69, 66, 69, 71, 0, 76, 0,
         ),
-        bassRoots = listOf(48, 43, 45, 41),
+        bassRoots = listOf(40, 50, 48, 47),
     )
 
-    /** "Pelangi Riang": medium tempo with a jump and a long balance (60–75). */
-    val RAINBOW = Song(
-        id = "rainbow", bpm = 100, level = SongLevel.MEDIUM, totalBeats = 64,
-        steps = listOf(
-            DanceStep(PoseId.STAR, 8, 5, 800, 65),
-            DanceStep(PoseId.HANDS_UP, 14, 5, 800, 65),
-            DanceStep(PoseId.SQUAT, 20, 5, 700, 60),
-            DanceStep(PoseId.JUMP, 26, 4, 0, 70),
-            DanceStep(PoseId.AIRPLANE, 31, 5, 800, 65),
-            DanceStep(PoseId.STORK, 37, 7, 2_000, 75),
-            DanceStep(PoseId.CLAP_UP, 45, 5, 600, 65),
-            DanceStep(PoseId.STAR, 51, 5, 800, 70),
-        ),
-        melody = listOf(
-            64, 67, 69, 72, 69, 0, 67, 0,
-            65, 64, 62, 64, 60, 0, 0, 0,
-            62, 64, 65, 69, 67, 0, 64, 0,
-            62, 60, 62, 64, 60, 0, 0, 0,
-        ),
-        bassRoots = listOf(48, 41, 43, 48),
-    )
+    val ALL = listOf(MORNING, HIGH_FIVE, PARADE, SWAY, MOVE_PARTY, SIDESTEP, CLOUDS, RAINDROPS, KITES, COMET)
+        .map { it.withRhythm() }
 
-    /** At least five dances, from easy to lively. */
-    val ALL = listOf(GARDEN, ROBOT, ANIMALS, RAINBOW, STARS)
+    private fun rhythmSteps(beats: List<Int>): List<DanceStep> = beats.mapIndexed { index, beat ->
+        DanceStep(PoseId.entries[index % PoseId.entries.size], beat, 3, 0, 60)
+    }
 }
 
 // ================================================================ judging
@@ -469,6 +467,14 @@ class StepJudge(val step: DanceStep, private val maxGapMs: Long = 500) {
         private set
     private var aboveSince: Long? = null
     private var lastAt: Long? = null
+    private var timingRating: StepRating? = null
+
+    internal fun acceptRhythm(rating: StepRating) {
+        if (passed || rating == StepRating.TRY_AGAIN) return
+        timingRating = rating
+        best = if (rating == StepRating.GREAT) 100 else 75
+        passed = true
+    }
 
     /** Returns true exactly when this call makes the step pass. */
     fun observe(score: Int?, nowMs: Long): Boolean {
@@ -498,7 +504,7 @@ class StepJudge(val step: DanceStep, private val maxGapMs: Long = 500) {
     }
 
     val rating: StepRating
-        get() = when {
+        get() = timingRating ?: when {
             passed && best >= step.threshold + 20 -> StepRating.GREAT
             passed -> StepRating.GOOD
             else -> StepRating.TRY_AGAIN
