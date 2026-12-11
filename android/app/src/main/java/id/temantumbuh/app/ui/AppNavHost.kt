@@ -162,6 +162,7 @@ private fun NavHostController.resetForAccountChange(route: String) {
 
 /** Signed out (logout or session expiry): forget per-account local choices (review L-3: the selected child). */
 private fun AppContainer.forgetAccountChoices() {
+    id.temantumbuh.app.ui.access.ChildGateMemory.clear()
     appScope.launch { preferences.setSelectedChildId(null) }
 }
 
@@ -184,6 +185,9 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
     // Account changes reset the whole navigation state (review M-1); toLogin is used after a logout.
     val toHome: () -> Unit = { nav.resetForAccountChange(Routes.HOME) }
     val toLogin: () -> Unit = { nav.resetForAccountChange(Routes.LOGIN); c.forgetAccountChoices() }
+    // A deliberate logout returns to the landing page (human request 2026-12-09); a password change still asks
+    // to sign in again, and session expiry still opens the login form.
+    val toLanding: () -> Unit = { nav.resetForAccountChange(Routes.LANDING); c.forgetAccountChoices() }
     // Leaving a learning summary (TT-029, TT-032). navigateTop() must never be used from a summary: it saves the
     // stack (summary included) and restores it at once, so the tap looked like it did nothing. Summary exits
     // never save or restore state (summaryExitPlan), so a summary can't come back from a saved tab stack either.
@@ -192,7 +196,7 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
     }
     val idArg = listOf(navArgument("id") { type = NavType.StringType })
 
-    // TT-040: a signed-out start opens the landing page first; logout still returns to the login form.
+    // TT-040: a signed-out start opens the landing page first; logout returns there too.
     // TT-042: covers in lists and details load through the credential-free client.
     CompositionLocalProvider(LocalPublicMedia provides c.publicMedia) {
     NavHost(nav, startDestination = remember { if (startLoggedIn) Routes.HOME else Routes.LANDING }) {
@@ -248,7 +252,7 @@ private fun NavGraph(nav: NavHostController, c: AppContainer, startLoggedIn: Boo
         composable(Routes.LEARN) { ChildGate(c, addChild) { LearningHubScreen(c, go) } }
         composable(Routes.MARKETPLACE) { MarketplaceScreen(c, go) }
         composable(Routes.CONSULT) { ConsultationsScreen(c, go) }
-        composable(Routes.ACCOUNT) { AccountScreen(c, go, onLoggedOut = toLogin) }
+        composable(Routes.ACCOUNT) { AccountScreen(c, go, onLoggedOut = toLanding) }
 
         composable(
             Routes.LEARNING,

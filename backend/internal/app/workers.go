@@ -36,6 +36,9 @@ func (s *Server) RunWorkers(ctx context.Context) {
 	every(5*time.Minute, "payment-reconcile", s.ReconcilePayments)
 	every(5*time.Minute, "consultation-reminders", s.ConsultationReminders)
 	every(15*time.Minute, "no-show-commissions", s.ReleaseNoShowCommissions)
+	if s.videoConfigured() {
+		every(30*time.Second, "video-rooms", s.CloseEndedVideoRooms)
+	}
 }
 
 // NoShowDisputeWindow is how long a NO_SHOW commission is held for a parent report (ADR 0005).

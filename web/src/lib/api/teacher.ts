@@ -7,6 +7,7 @@ import type {
   Category,
   ConsultationEndRequestReason,
   ConsultationMessage,
+  ConsultationVideo,
   ConsultationSession,
   EarningsSummary,
   EarningTransaction,
@@ -92,6 +93,8 @@ export const teacherApi = {
       .get<ConsultationMessage[] | null>(`consultation-sessions/${id(sid)}/messages`, { after_seq: afterSeq, limit }, s)
       .then((d) => d ?? []),
   sendMessage: (sid: string, body: string) => api.post<ConsultationMessage>(`consultation-sessions/${id(sid)}/messages`, { body }),
+  /** TT-048: LiveKit token for an ACTIVE Video Call session (never stored). */
+  video: (sid: string) => api.post<ConsultationVideo>(`consultation-sessions/${id(sid)}/video`),
 
   earningsSummary: (q: Query, s?: AbortSignal) => api.get<EarningsSummary>("teacher/earnings/summary", q, s),
   earningsTransactions: (q: Query, s?: AbortSignal) => apiList<EarningTransaction>("teacher/earnings/transactions", q, s),

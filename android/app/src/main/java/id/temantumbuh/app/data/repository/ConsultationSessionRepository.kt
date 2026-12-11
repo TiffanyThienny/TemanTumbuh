@@ -5,6 +5,7 @@ import id.temantumbuh.app.data.api.apiCall
 import id.temantumbuh.app.data.api.parseApiError
 import id.temantumbuh.app.domain.model.ConsultationMessage
 import id.temantumbuh.app.domain.model.ConsultationSession
+import id.temantumbuh.app.domain.model.ConsultationVideo
 import id.temantumbuh.app.domain.model.EndSessionRequest
 import id.temantumbuh.app.domain.model.SendMessageRequest
 
@@ -45,6 +46,9 @@ class ConsultationSessionRepository(private val api: ConsultationSessionApi) {
         }
         all
     }
+
+    /** TT-048: LiveKit token for the session's video room; null-free, failures are AppError. */
+    suspend fun video(sessionId: String): Result<ConsultationVideo> = apiCall { api.video(sessionId).data }
 
     suspend fun send(sessionId: String, body: String): Result<ConsultationMessage> =
         apiCall { api.send(sessionId, SendMessageRequest(body)).data }

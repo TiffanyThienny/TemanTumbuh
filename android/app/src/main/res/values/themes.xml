@@ -4,6 +4,7 @@
     <color name="tt_background">#FFF7F4EC</color>
     <color name="tt_primary">#FF4A704E</color>
     <color name="tt_primary_container">#FFE1EAD9</color>
+    <!-- Logo sprout only (TT-045 rev 7): sage leaf and Soft Mustard leaf. -->
 
     <!-- Light bars on a light window: dark status-bar icons here, dark navigation-bar icons from API 27
          (values-v27). After onCreate, MainActivity's enableEdgeToEdge(SystemBarStyle.light) takes over. -->

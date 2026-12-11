@@ -280,6 +280,14 @@ export type ConsultationEndReason = "LEFT_APP" | "ENDED_BY_PARENT" | "ENDED_BY_T
 /** Reason a client sends to `POST /consultation-sessions/{id}/end`. */
 export type ConsultationEndRequestReason = "LEFT_APP" | "USER_ENDED";
 
+/** `POST /consultation-sessions/{id}/video` (TT-048, ADR 0025): a short-lived LiveKit token, kept only in memory. */
+export interface ConsultationVideo {
+  url: string;
+  room: string;
+  token: string;
+  expires_at: string;
+}
+
 export interface ConsultationSession {
   id: string;
   booking_id: string;

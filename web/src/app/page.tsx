@@ -2,14 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { BrandMark } from "@/components/ui/brand";
-import { buttonClasses } from "@/components/ui/button-styles";
-import { NatureScene } from "@/components/landing/nature-scene";
-import { apiBaseUrl } from "@/lib/env";
+import { FamilyScene, FeatureArt, Hills, KidCheer, LeafSprig, PhonePreview } from "@/components/landing/illustrations";
+import { androidAppUrl, apiBaseUrl } from "@/lib/env";
 import { formatIDR } from "@/lib/format";
 import type { Plan, PlanAccess } from "@/lib/api/types";
 
 export const metadata: Metadata = {
-  title: { absolute: "TemanTumbuh · Jadi guru pertama si kecil di rumah" },
+  title: { absolute: "TemanTumbuh · Temani setiap langkah kecil si kecil" },
   description:
     "TemanTumbuh membantu orang tua anak usia 3–6 tahun belajar bersama di rumah: angka, huruf, kosakata, permainan ajaib, materi guru dan konsultasi.",
 };
@@ -38,54 +37,25 @@ const ACCESS_TAG: Record<PlanAccess, { label: string; tone: string }> = {
 };
 
 const FEATURES = [
-  {
-    title: "Belajar dasar, gratis",
-    body: "Angka, huruf, kosakata dan benda sehari-hari, lengkap dengan suara dan gambar untuk dipandu orang tua.",
-    tone: "bg-primary-container text-on-primary-container",
-    icon: "M4 19V5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2zm4-12h6",
-  },
-  {
-    title: "Main Ajaib",
-    body: "Tebak Benda dengan kamera, Benda Kesayanganku, Gerak & Joget dan Menggambar Ajaib. Gambar kamera diproses di HP dan tidak disimpan.",
-    tone: "bg-accent-container text-on-accent-container",
-    icon: "M12 3l2.4 5.2L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.6-.8z",
-  },
-  {
-    title: "Materi dari guru",
-    body: "Lembar kerja dan panduan kegiatan buatan guru PAUD: beli satuan atau buka lewat paket langganan.",
-    tone: "bg-info-container text-on-info-container",
-    icon: "M6 4h9l3 3v13H6zm3 7h6m-6 4h6",
-  },
-  {
-    title: "Konsultasi guru",
-    body: "Pesan jadwal tanya-jawab dengan guru lewat chat atau video call, langsung di aplikasi.",
-    tone: "bg-tertiary-container text-on-tertiary-container",
-    icon: "M4 5h16v10H8l-4 4zm4 4h8",
-  },
+  { art: "learn", title: "Belajar Dasar", body: "Angka, huruf, kosakata dan benda sehari-hari. Gratis.", tone: "from-tertiary-container/50" },
+  { art: "magic", title: "Main Ajaib", body: "Tebak benda dengan kamera, joget dan menggambar.", tone: "from-info-container/80" },
+  { art: "shop", title: "Materi dari Guru", body: "Lembar kerja dan panduan buatan guru PAUD.", tone: "from-accent-container/70" },
+  { art: "progress", title: "Pantau Belajar", body: "Hari belajar, bintang dan ringkasan tiap kegiatan.", tone: "from-primary-container" },
+  { art: "consult", title: "Konsultasi Guru", body: "Tanya-jawab lewat chat atau video call.", tone: "from-secondary-container/90" },
+] as const;
+
+const PROMISES = [
+  { title: "Foto tetap di HP", body: "Kamera di permainan ajaib diproses langsung di HP. Tidak ada foto atau video anak yang disimpan atau dikirim.", icon: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z" },
+  { title: "Orang tua yang memandu", body: "Setiap kegiatan dibuka dan didampingi Ayah atau Bunda. Si kecil tidak punya akun dan tidak bermain sendirian.", icon: "M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z" },
+  { title: "Tanpa tagihan otomatis", body: "Langganan tidak diperpanjang sendiri. Pembayaran lewat Midtrans dan selalu dicek oleh server.", icon: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" },
 ];
 
-const MAGIC = [
-  { title: "Tebak Benda", body: "Arahkan kamera ke benda di rumah, aplikasi menebak dan menyebut namanya." },
-  { title: "Benda Kesayanganku", body: "Foto dan beri nama mainan sendiri, lalu main tebak-tebakan bersama." },
-  { title: "Gerak & Joget", body: "Menari mengikuti Tumbu dan musik; gerakannya dinilai langsung di HP." },
-  { title: "Menggambar Ajaib", body: "Ikuti garis putus-putus dengan jari: garis, bentuk, angka, huruf dan gambar." },
+const FAQ = [
+  { q: "Untuk usia berapa TemanTumbuh?", a: "Untuk anak usia 3–6 tahun yang belajar bersama orang tua di rumah." },
+  { q: "Apakah TemanTumbuh gratis?", a: "Belajar dasar (angka, huruf, kosakata, benda) gratis. Main Ajaib dan materi langganan memakai paket berbayar; Main Ajaib bisa dicoba gratis 3 hari, satu kali per akun." },
+  { q: "Apakah foto anak dikirim ke server?", a: "Tidak. Gambar kamera hanya diproses di HP selama bermain. Foto di Benda Kesayanganku juga hanya tersimpan di HP." },
+  { q: "Saya guru PAUD, bagaimana cara bergabung?", a: "Daftar di situs ini sebagai guru. Setelah admin memverifikasi akun, kamu bisa menjual materi dan membuka jadwal konsultasi." },
 ];
-
-const STEPS = [
-  { title: "Daftar sebagai orang tua", body: "Cukup email dan kata sandi di aplikasi Android. Si kecil tidak perlu akun." },
-  { title: "Pilih kegiatan hari ini", body: "Beberapa menit sehari, Ayah atau Bunda yang memandu dan mendampingi." },
-  { title: "Lihat perkembangannya", body: "Bintang, laporan singkat dan saran kegiatan berikutnya." },
-];
-
-function FeatureIcon({ d, tone }: { d: string; tone: string }) {
-  return (
-    <span className={`flex size-12 shrink-0 items-center justify-center rounded-full ${tone}`} aria-hidden="true">
-      <svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-        <path d={d} />
-      </svg>
-    </span>
-  );
-}
 
 function Check() {
   return (
@@ -125,105 +95,197 @@ function PlanCard({ plan, best }: { plan: Plan; best: boolean }) {
   );
 }
 
+function SunBurst({ flip = false }: { flip?: boolean }) {
+  return (
+    <svg viewBox="0 0 28 28" width={28} height={28} className={`shrink-0 ${flip ? "-scale-x-100" : ""}`} aria-hidden="true">
+      <g className="stroke-tertiary-container" strokeWidth="3" strokeLinecap="round">
+        <path d="M4 6l6 5" />
+        <path d="M2 16h8" />
+        <path d="M5 25l6-5" />
+      </g>
+    </svg>
+  );
+}
+
+function SectionTitle({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-center gap-3 text-center">
+      <SunBurst />
+      <h2 id={id} className="font-friendly text-2xl leading-8 font-extrabold text-balance sm:text-3xl sm:leading-10">
+        {children}
+      </h2>
+      <SunBurst flip />
+    </div>
+  );
+}
+
+function DownloadIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" />
+    </svg>
+  );
+}
+
 export default async function LandingPage() {
   const plans = await loadPlans();
   const singles = plans?.filter((p) => p.access !== "ALL") ?? [];
+  const appUrl = androidAppUrl();
+  const download = appUrl ?? "#unduh";
+  const external = appUrl ? { target: "_blank", rel: "noopener noreferrer" } : {};
+  const year = new Date().getFullYear();
+  const pill = "inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 font-semibold transition-colors duration-(--tt-motion-fast)";
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="min-h-dvh overflow-x-clip bg-background">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:p-2">
         Lewati ke konten
       </a>
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur">
+      <header className="sticky top-0 z-30 bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-header max-w-6xl items-center gap-4 px-4 sm:px-6">
           <Link href="/" className="rounded-md" aria-label="TemanTumbuh, beranda">
             <BrandMark />
           </Link>
-          <nav aria-label="Bagian halaman" className="ml-auto hidden items-center gap-1 md:flex">
-            <a href="#fitur" className={buttonClasses("ghost", "sm")}>Fitur</a>
-            <a href="#main-ajaib" className={buttonClasses("ghost", "sm")}>Main Ajaib</a>
-            <a href="#paket" className={buttonClasses("ghost", "sm")}>Paket</a>
-            <a href="#guru" className={buttonClasses("ghost", "sm")}>Untuk Guru</a>
+          <nav aria-label="Bagian halaman" className="mx-auto hidden items-center gap-1 lg:flex">
+            <a href="#main" aria-current="page" className="relative px-3 py-2 text-sm font-semibold text-on-surface after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-primary">
+              Beranda
+            </a>
+            {[
+              ["#fitur", "Fitur"],
+              ["#paket", "Paket"],
+              ["#guru", "Untuk Guru"],
+              ["#faq", "FAQ"],
+            ].map(([href, label]) => (
+              <a key={href} href={href} className="rounded-md px-3 py-2 text-sm font-semibold text-on-surface-variant transition-colors hover:text-on-surface">
+                {label}
+              </a>
+            ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2 md:ml-2">
-            <Link href="/login" className={buttonClasses("secondary", "sm")}>Masuk</Link>
-            <Link href="/register" className={`${buttonClasses("primary", "sm")} hidden sm:inline-flex`}>Daftar Guru</Link>
+          <div className="ml-auto flex items-center gap-2 lg:ml-0">
+            <Link href="/login" className="rounded-full px-4 py-2 text-sm font-semibold text-primary hover:bg-primary-container">Masuk</Link>
+            <a href={download} {...external} className={`${pill} h-10 bg-primary px-5 text-sm text-on-primary hover:bg-primary-hover max-sm:!hidden`}>
+              <DownloadIcon />
+              Unduh Aplikasi
+            </a>
+            <details className="relative lg:hidden">
+              <summary className="flex size-10 cursor-pointer list-none items-center justify-center rounded-full hover:bg-surface-variant [&::-webkit-details-marker]:hidden" aria-label="Menu">
+                <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true">
+                  <path d="M4 7h16M4 12h16M4 17h16" />
+                </svg>
+              </summary>
+              <nav aria-label="Menu" className="absolute right-0 mt-2 flex w-48 flex-col rounded-xl border border-border bg-surface p-2 shadow-2">
+                {[
+                  ["#fitur", "Fitur"],
+                  ["#paket", "Paket"],
+                  ["#guru", "Untuk Guru"],
+                  ["#faq", "FAQ"],
+                  [download, "Unduh Aplikasi"],
+                ].map(([href, label]) => (
+                  <a key={label} href={href} className="rounded-lg px-3 py-2.5 text-sm font-semibold hover:bg-surface-variant">
+                    {label}
+                  </a>
+                ))}
+              </nav>
+            </details>
           </div>
         </div>
       </header>
 
       <main id="main">
         {/* Hero */}
-        <section className="bg-linear-to-b from-secondary-container to-background">
-          <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-12 pb-16 sm:px-6 lg:grid-cols-2 lg:pt-20">
-            <div>
-              <p className="inline-flex rounded-full border border-border bg-surface px-4 py-1.5 text-sm font-semibold text-primary">
-                Untuk anak usia 3–6 tahun
-              </p>
-              <h1 className="mt-5 font-friendly text-4xl leading-[44px] font-extrabold text-balance sm:text-5xl sm:leading-[56px]">
-                Jadi guru pertama si kecil, mulai dari rumah
+        <section className="relative">
+          <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 pt-8 pb-10 sm:px-6 lg:grid-cols-[1fr_1.15fr] lg:pt-10">
+            <div className="relative">
+              <svg viewBox="0 0 40 40" className="absolute top-14 right-2 hidden h-10 w-10 sm:block lg:right-6" aria-hidden="true">
+                <g className="stroke-tertiary-container" strokeWidth="4" strokeLinecap="round">
+                  <path d="M8 4l4 10" />
+                  <path d="M22 2v12" />
+                  <path d="M34 8l-6 9" />
+                </g>
+              </svg>
+              <p className="inline-flex rounded-full bg-secondary-container px-4 py-1.5 text-sm font-semibold text-on-secondary-container">Untuk anak usia 3–6 tahun</p>
+              <h1 className="mt-5 font-friendly text-[40px] leading-[46px] font-extrabold text-balance sm:text-[52px] sm:leading-[58px]">
+                Temani Setiap Langkah Kecil, <span className="text-accent">Tumbuhkan Potensi</span> Besarnya.
               </h1>
-              <p className="mt-5 max-w-xl text-lg leading-7 text-on-surface-variant">
-                TemanTumbuh menyiapkan kegiatan belajar singkat yang dipandu Ayah dan Bunda: angka, huruf, kosakata, benda di sekitar,
-                gerak dan menggambar. Ditambah materi dan konsultasi dari guru PAUD.
+              <svg viewBox="0 0 220 12" className="mt-2 h-3 w-48" aria-hidden="true">
+                <path d="M4 8C60 2 150 2 216 7" className="stroke-accent-decor" strokeWidth="5" fill="none" strokeLinecap="round" />
+              </svg>
+              <p className="mt-4 max-w-xl text-lg leading-7 text-on-surface-variant">
+                TemanTumbuh membantu Ayah dan Bunda menjadi guru pertama si kecil di rumah: kegiatan belajar singkat, permainan ajaib, materi dan konsultasi dari guru PAUD.
               </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <a href="#fitur" className={buttonClasses("primary")}>Lihat isi aplikasi</a>
-                <a href="#guru" className={buttonClasses("secondary")}>Saya guru</a>
+              <div className="mt-7 flex flex-wrap gap-3">
+                <a href={download} {...external} className={`${pill} bg-primary text-on-primary hover:bg-primary-hover`}>
+                  <DownloadIcon />
+                  Unduh Aplikasi
+                </a>
+                <a href="#fitur" className={`${pill} border border-primary bg-surface text-primary hover:bg-primary-container`}>
+                  Pelajari Lebih Lanjut
+                  <span aria-hidden="true">→</span>
+                </a>
               </div>
-              <p className="mt-4 text-sm text-muted">Orang tua memakai aplikasi Android TemanTumbuh. Situs ini untuk guru dan admin.</p>
             </div>
-            <div className="mx-auto w-full max-w-lg">
-              <NatureScene />
+            <div className="mx-auto w-full max-w-2xl lg:-mr-6">
+              <FamilyScene />
             </div>
           </div>
         </section>
 
         {/* Features */}
         <section id="fitur" aria-labelledby="fitur-title" className="scroll-mt-20">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-            <h2 id="fitur-title" className="font-friendly text-3xl leading-10 font-extrabold">Isi TemanTumbuh</h2>
-            <p className="mt-2 max-w-2xl text-on-surface-variant">Semua kegiatan dibuka dan didampingi orang tua. Si kecil belajar sambil bermain, tidak sendirian di depan layar.</p>
-            <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {FEATURES.map((f) => (
-                <li key={f.title} className="rounded-2xl border border-border bg-surface p-6 shadow-1">
-                  <FeatureIcon d={f.icon} tone={f.tone} />
-                  <h3 className="mt-4 font-friendly text-lg leading-6 font-extrabold">{f.title}</h3>
-                  <p className="mt-2 text-sm leading-5 text-on-surface-variant">{f.body}</p>
+          <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+            <SectionTitle id="fitur-title">Fitur Unggulan untuk Mendukung Perkembangan Anak</SectionTitle>
+            <ul className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
+              {FEATURES.map((f, i) => (
+                <li key={f.title} className={`flex flex-col items-center rounded-3xl border border-border/70 bg-linear-to-b to-surface px-4 pt-6 pb-5 text-center shadow-1 transition-transform duration-(--tt-motion-fast) hover:-translate-y-1 ${f.tone} ${i === FEATURES.length - 1 ? "col-span-2 md:col-span-1" : ""}`}>
+                  <span className="flex size-20 items-center justify-center rounded-full bg-surface/80">
+                    <FeatureArt kind={f.art} size={56} />
+                  </span>
+                  <h3 className="mt-3 font-friendly text-base leading-6 font-extrabold">{f.title}</h3>
+                  <p className="mt-1 text-sm leading-5 text-on-surface-variant">{f.body}</p>
                 </li>
               ))}
             </ul>
           </div>
         </section>
 
-        {/* Main Ajaib */}
-        <section id="main-ajaib" aria-labelledby="ajaib-title" className="scroll-mt-20 bg-accent-container/50">
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[2fr_3fr]">
+        {/* App preview */}
+        <section aria-labelledby="app-title" className="relative overflow-hidden bg-linear-to-b from-background via-secondary-container/50 to-background">
+          <LeafSprig className="pointer-events-none absolute -bottom-4 left-0 hidden h-56 w-32 opacity-80 md:block" />
+          <LeafSprig className="pointer-events-none absolute right-4 bottom-6 hidden h-28 w-16 opacity-70 lg:block" />
+          <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2">
+            <figure className="relative m-0">
+              <div aria-hidden="true" className="absolute inset-x-6 top-10 bottom-8 rounded-[48%] bg-primary-container/70 blur-sm" />
+              <PhonePreview />
+              <figcaption className="mt-3 text-center text-xs text-muted">Contoh tampilan aplikasi untuk orang tua.</figcaption>
+            </figure>
             <div>
-              <h2 id="ajaib-title" className="font-friendly text-3xl leading-10 font-extrabold">Main Ajaib</h2>
-              <p className="mt-3 text-on-surface-variant">
-                Permainan interaktif yang berjalan langsung di HP. Gambar kamera hanya diproses saat bermain, tidak disimpan dan tidak dikirim ke server.
-              </p>
-              <p className="mt-4 rounded-xl bg-surface p-4 text-sm font-semibold text-on-surface">
-                Coba gratis 3 hari, satu kali per akun. Tidak ada tagihan otomatis.
-              </p>
+              <h2 id="app-title" className="font-friendly text-3xl leading-10 font-extrabold text-balance">Belajar Jadi Lebih Menyenangkan, Didampingi dengan Hati</h2>
+              <p className="mt-3 text-on-surface-variant">Beberapa menit sehari sudah cukup. TemanTumbuh membantu Ayah dan Bunda:</p>
+              <ul className="mt-5 flex flex-col gap-3">
+                {[
+                  "Memilih kegiatan yang pas untuk usia si kecil",
+                  "Melihat hari belajar dan bintang setiap minggu",
+                  "Mendapat materi dan saran dari guru PAUD",
+                ].map((t) => (
+                  <li key={t} className="flex gap-2.5">
+                    <Check />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+              <a href={download} {...external} className={`${pill} mt-7 bg-primary text-on-primary hover:bg-primary-hover`}>
+                <DownloadIcon />
+                Unduh Aplikasi Sekarang
+              </a>
             </div>
-            <ul className="grid gap-4 sm:grid-cols-2">
-              {MAGIC.map((m) => (
-                <li key={m.title} className="rounded-2xl bg-surface p-5 shadow-1">
-                  <h3 className="font-friendly text-lg leading-6 font-extrabold">{m.title}</h3>
-                  <p className="mt-1 text-sm leading-5 text-on-surface-variant">{m.body}</p>
-                </li>
-              ))}
-            </ul>
           </div>
         </section>
 
         {/* Plans */}
         <section id="paket" aria-labelledby="paket-title" className="scroll-mt-20">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-            <h2 id="paket-title" className="font-friendly text-3xl leading-10 font-extrabold">Paket langganan bulanan</h2>
-            <p className="mt-2 max-w-2xl text-on-surface-variant">
-              Pilih yang dibutuhkan: materi saja, permainan ajaib saja, atau keduanya. Tidak diperpanjang otomatis; perpanjang dengan membeli lagi di aplikasi.
+          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+            <SectionTitle id="paket-title">Paket Langganan</SectionTitle>
+            <p className="mx-auto mt-3 max-w-2xl text-center text-on-surface-variant">
+              Materi saja, permainan ajaib saja, atau keduanya. Tidak diperpanjang otomatis; perpanjang dengan membeli lagi di aplikasi.
             </p>
             {plans && plans.length ? (
               <ul className="mt-8 grid gap-4 md:grid-cols-3">
@@ -232,63 +294,116 @@ export default async function LandingPage() {
                 ))}
               </ul>
             ) : (
-              <p className="mt-8 rounded-xl border border-border bg-surface p-6 text-on-surface-variant" role="status">
+              <p className="mt-8 rounded-xl border border-border bg-surface p-6 text-center text-on-surface-variant" role="status">
                 Daftar paket sedang tidak dapat dimuat. Paket dan harga terbaru selalu tampil di aplikasi.
               </p>
             )}
           </div>
         </section>
 
-        {/* Steps */}
-        <section aria-labelledby="cara-title" className="bg-secondary-container">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-            <h2 id="cara-title" className="font-friendly text-3xl leading-10 font-extrabold text-on-secondary-container">Cara memulai</h2>
-            <ol className="mt-8 grid gap-6 md:grid-cols-3">
-              {STEPS.map((s, i) => (
-                <li key={s.title} className="flex gap-4">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary font-friendly text-lg font-extrabold text-on-primary" aria-hidden="true">
-                    {i + 1}
+        {/* Promises (instead of testimonials: only statements that are true for the product) */}
+        <section aria-labelledby="janji-title">
+          <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+            <SectionTitle id="janji-title">Janji Kami untuk Keluarga</SectionTitle>
+            <ul className="mt-8 grid gap-4 md:grid-cols-3">
+              {PROMISES.map((p) => (
+                <li key={p.title} className="flex gap-4 rounded-2xl border border-border bg-surface p-5 shadow-1">
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                      <path d={p.icon} />
+                    </svg>
                   </span>
                   <div>
-                    <h3 className="font-friendly text-lg leading-6 font-extrabold text-on-secondary-container">{s.title}</h3>
-                    <p className="mt-1 text-sm leading-5 text-on-secondary-container">{s.body}</p>
+                    <h3 className="font-friendly text-base leading-6 font-extrabold">{p.title}</h3>
+                    <p className="mt-1 text-sm leading-5 text-on-surface-variant">{p.body}</p>
                   </div>
                 </li>
               ))}
-            </ol>
+            </ul>
           </div>
         </section>
 
         {/* Teachers */}
         <section id="guru" aria-labelledby="guru-title" className="scroll-mt-20">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-            <div className="grid items-center gap-8 rounded-3xl bg-primary p-8 text-on-primary sm:p-12 lg:grid-cols-[3fr_2fr]">
+          <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+            <div className="grid items-center gap-6 rounded-3xl border border-border bg-surface p-6 shadow-1 sm:p-10 lg:grid-cols-[auto_1fr_auto]">
+              <span className="hidden rounded-2xl bg-secondary-container p-3 lg:block">
+                <FeatureArt kind="consult" />
+              </span>
               <div>
-                <h2 id="guru-title" className="font-friendly text-3xl leading-10 font-extrabold">Untuk guru PAUD</h2>
-                <ul className="mt-5 flex flex-col gap-3">
-                  <li>Jual lembar kerja dan panduan kegiatan ke orang tua di seluruh Indonesia.</li>
-                  <li>Buka jadwal konsultasi lewat chat atau video call, dengan harga yang Anda tentukan.</li>
-                  <li>Pantau penjualan dan pendapatan di dasbor guru.</li>
+                <h2 id="guru-title" className="font-friendly text-2xl leading-8 font-extrabold">Untuk Guru PAUD</h2>
+                <ul className="mt-3 flex flex-col gap-2 text-on-surface-variant">
+                  <li className="flex gap-2"><Check /><span>Jual lembar kerja dan panduan kegiatan ke orang tua di seluruh Indonesia.</span></li>
+                  <li className="flex gap-2"><Check /><span>Buka jadwal konsultasi lewat chat atau video call dengan tarif sendiri.</span></li>
+                  <li className="flex gap-2"><Check /><span>Pantau penjualan dan pendapatan di dasbor guru.</span></li>
                 </ul>
               </div>
-              <div className="flex flex-col gap-3 lg:items-end">
-                <Link href="/register" className="inline-flex h-control items-center justify-center rounded-full bg-surface px-6 font-semibold text-primary hover:bg-surface-variant">
-                  Daftar sebagai guru
-                </Link>
-                <Link href="/login" className="inline-flex h-control items-center justify-center rounded-full border border-on-primary px-6 font-semibold text-on-primary hover:bg-primary-hover">
-                  Masuk ke dasbor
-                </Link>
+              <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
+                <Link href="/register" className={`${pill} bg-primary text-on-primary hover:bg-primary-hover`}>Daftar sebagai guru</Link>
+                <Link href="/login" className={`${pill} border border-primary text-primary hover:bg-primary-container`}>Masuk ke dasbor</Link>
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* FAQ */}
+        <section id="faq" aria-labelledby="faq-title" className="scroll-mt-20">
+          <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+            <SectionTitle id="faq-title">Pertanyaan yang Sering Diajukan</SectionTitle>
+            <div className="mt-8 flex flex-col gap-3">
+              {FAQ.map((f) => (
+                <details key={f.q} className="group rounded-2xl border border-border bg-surface px-5 py-4 shadow-1">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold [&::-webkit-details-marker]:hidden">
+                    {f.q}
+                    <span className="text-xl leading-none text-primary transition-transform group-open:rotate-45" aria-hidden="true">+</span>
+                  </summary>
+                  <p className="mt-2 text-sm leading-6 text-on-surface-variant">{f.a}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Closing banner */}
+        <section id="unduh" aria-labelledby="unduh-title" className="scroll-mt-20">
+          <div className="mx-auto max-w-6xl px-4 pt-6 pb-14 sm:px-6">
+            <div className="relative flex flex-col items-center gap-5 overflow-hidden rounded-[40px] bg-linear-to-r from-secondary-container to-primary-container px-6 pt-6 text-center text-on-secondary-container sm:flex-row sm:pt-0 sm:pr-10 sm:pl-4 sm:text-left">
+              <KidCheer className="h-32 w-32 shrink-0 self-center sm:h-44 sm:w-44 sm:self-end" />
+              <div className="flex-1 py-2 sm:py-8">
+                <h2 id="unduh-title" className="-rotate-2 font-friendly text-3xl leading-10 font-extrabold text-primary sm:text-4xl sm:leading-[48px]">Mari tumbuh bersama TemanTumbuh!</h2>
+                <svg viewBox="0 0 220 12" className="mx-auto mt-1 h-3 w-48 -rotate-2 sm:mx-0" aria-hidden="true">
+                  <path d="M4 8C60 2 150 2 216 7" className="stroke-tertiary-container" strokeWidth="5" fill="none" strokeLinecap="round" />
+                </svg>
+                <p className="mt-2 text-sm">
+                  {appUrl ? "Unduh aplikasi Android TemanTumbuh dan daftar gratis sebagai orang tua." : "Aplikasi Android TemanTumbuh untuk orang tua. Tautan unduhan akan tampil di sini saat aplikasi tersedia."}
+                </p>
+              </div>
+              {appUrl ? (
+                <a href={appUrl} {...external} className={`${pill} mb-6 h-14 bg-surface px-8 text-primary shadow-2 hover:bg-surface-variant sm:mb-0`}>
+                  <DownloadIcon />
+                  Unduh Aplikasi
+                </a>
+              ) : (
+                <span className={`${pill} mb-6 h-14 bg-surface px-8 text-primary shadow-2 sm:mb-0`}>Segera tersedia</span>
+              )}
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-border">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <footer className="relative">
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-4 py-8 text-sm sm:px-6 md:flex-row md:justify-between">
           <BrandMark />
-          <p>© TemanTumbuh. Pembayaran diproses oleh Midtrans.</p>
+          <nav aria-label="Tautan bawah" className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-on-surface-variant">
+            <a href="#fitur" className="hover:text-on-surface hover:underline">Fitur</a>
+            <a href="#paket" className="hover:text-on-surface hover:underline">Paket</a>
+            <a href="#guru" className="hover:text-on-surface hover:underline">Untuk Guru</a>
+            <a href="#faq" className="hover:text-on-surface hover:underline">FAQ</a>
+            <Link href="/login" className="hover:text-on-surface hover:underline">Masuk</Link>
+          </nav>
         </div>
+        <p className="relative z-10 pb-4 text-center text-xs text-on-surface-variant">© {year} TemanTumbuh. Tumbuh bersama, selangkah demi selangkah. Pembayaran diproses oleh Midtrans.</p>
+        <Hills className="-mt-6 block h-16 w-full sm:h-20" />
       </footer>
     </div>
   );

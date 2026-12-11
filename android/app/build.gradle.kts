@@ -111,6 +111,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.mediapipe.tasks.vision)
+    implementation(libs.livekit.android)
     implementation(libs.androidx.browser)
 
     implementation(platform(libs.firebase.bom))

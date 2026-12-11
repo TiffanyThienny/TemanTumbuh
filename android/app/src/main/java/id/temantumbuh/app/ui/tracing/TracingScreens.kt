@@ -1,6 +1,8 @@
 package id.temantumbuh.app.ui.tracing
 
 import android.os.SystemClock
+import id.temantumbuh.app.ui.access.LocalActiveChildId
+import id.temantumbuh.app.ui.access.ChildGate
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -196,10 +198,18 @@ private fun levelStatus(progress: TracingProgress, level: TraceLevel): LevelStat
     return LevelStatus(best.count { it > 0 }, figures.size, best.sum(), figures.size * 3)
 }
 
+/** Tracing progress of the child the open screen belongs to ([ChildGate]); a new child starts from zero. */
+@Composable
+private fun rememberChildProgress(): TracingProgress {
+    val context = LocalContext.current
+    val childId = LocalActiveChildId.current ?: "no-child"
+    return remember(context, childId) { TracingProgress.forChild(context, childId) }
+}
+
 @Composable
 fun TracingHomeScreen(onBack: () -> Unit, onOpen: (TraceCategory) -> Unit) {
     val context = LocalContext.current
-    val progress = remember(context) { TracingProgress.get(context) }
+    val progress = rememberChildProgress()
     val version by progress.version.collectAsStateWithLifecycle()
     val statuses = remember(version) { TraceLevel.ALL.associateWith { levelStatus(progress, it) } }
     val unlocked = remember(version) { TraceLevel.ALL.associateWith { progress.isUnlocked(it.number) } }
@@ -337,7 +347,7 @@ private fun ThinProgress(value: Float, color: Color, track: Color) {
 @Composable
 fun TracingCategoryScreen(category: TraceCategory, onBack: () -> Unit, onOpenLevel: (TraceCategory) -> Unit = {}, onTrace: (String) -> Unit) {
     val context = LocalContext.current
-    val progress = remember(context) { TracingProgress.get(context) }
+    val progress = rememberChildProgress()
     val version by progress.version.collectAsStateWithLifecycle()
     val level = TraceLevel.forCategory(category)
     val look = levelLook(level.number)
@@ -477,7 +487,7 @@ private fun pathOf(points: List<P>, side: Float, origin: Offset, upTo: Int = poi
 fun TracingPlayScreen(figureId: String, onBack: () -> Unit, onNext: (String) -> Unit) {
     val figure = Figures.byId(figureId) ?: Figures.LINES.first()
     val context = LocalContext.current
-    val progress = remember(context) { TracingProgress.get(context) }
+    val progress = rememberChildProgress()
     val baseLevel = TraceLevel.forCategory(figure.category)
     val level = baseLevel
     val look = levelLook(baseLevel.number)

@@ -1,6 +1,7 @@
 package id.temantumbuh.app.ui.tracing
 
 import android.content.Context
+import id.temantumbuh.app.data.myobjects.LocalChildKey
 import id.temantumbuh.app.domain.tracing.Figures
 import id.temantumbuh.app.domain.tracing.TraceLevel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -8,10 +9,11 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Tracing progress kept on this device only (TT-037, TT-039): the best stars per figure, the last scores per
- * level. Nothing is sent to the backend.
+ * level. One file per child learning profile (human request 2026-12-10: a new account or another child starts
+ * from zero). Nothing is sent to the backend.
  */
-class TracingProgress private constructor(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("tracing_progress", Context.MODE_PRIVATE)
+class TracingProgress private constructor(context: Context, childKey: String) {
+    private val prefs = context.applicationContext.getSharedPreferences(PREFIX + childKey, Context.MODE_PRIVATE)
     private val _version = MutableStateFlow(0)
     /** Bumped on every change, so screens can re-read. */
     val version: StateFlow<Int> = _version
@@ -44,8 +46,23 @@ class TracingProgress private constructor(context: Context) {
     }
 
     companion object {
-        @Volatile private var instance: TracingProgress? = null
-        fun get(context: Context): TracingProgress =
-            instance ?: synchronized(this) { instance ?: TracingProgress(context).also { instance = it } }
+        private const val PREFIX = "tracing_progress_"
+        private const val LEGACY = "tracing_progress"
+        private val instances = HashMap<String, TracingProgress>()
+        @Volatile private var legacyChecked = false
+
+        fun forChild(context: Context, childId: String): TracingProgress = synchronized(this) {
+            // Before 2026-12-10 one file was shared by every account on the phone; its owner is unknown.
+            if (!legacyChecked) { context.applicationContext.deleteSharedPreferences(LEGACY); legacyChecked = true }
+            val key = LocalChildKey.of(childId)
+            instances.getOrPut(key) { TracingProgress(context, key) }
+        }
+
+        /** Deletes the progress of a child whose profile was deleted. */
+        fun deleteChild(context: Context, childId: String) = synchronized(this) {
+            val key = LocalChildKey.of(childId)
+            instances.remove(key)
+            context.applicationContext.deleteSharedPreferences(PREFIX + key)
+        }
     }
 }

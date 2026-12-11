@@ -39,7 +39,8 @@ import id.temantumbuh.app.domain.model.Plan
 import id.temantumbuh.app.domain.model.Subscription
 import id.temantumbuh.app.domain.parseInstant
 import id.temantumbuh.app.ui.commerce.monthlyPlans
-import id.temantumbuh.app.ui.commerce.planPriceLabel
+import id.temantumbuh.app.ui.commerce.PlanPicker
+import id.temantumbuh.app.ui.commerce.yearlyPlans
 import id.temantumbuh.app.ui.components.*
 import id.temantumbuh.app.ui.theme.*
 import kotlinx.coroutines.async
@@ -55,8 +56,8 @@ import id.temantumbuh.app.ui.common.asString
 
 /*
  * Premium offer for child profiles (TT-030, ADR 0018 amended in TT-033: adding any child profile needs an ACTIVE
- * subscription; existing profiles are never locked). "Premium" is the existing monthly subscription: plan
- * name, price, period and benefits come only from `GET /subscription-plans`. Paying uses the existing flow
+ * subscription; existing profiles are never locked). Any ACTIVE plan counts, so the offer shows the same plans as
+ * "Langganan" through the shared [PlanPicker] (human request 2026-12-10); everything comes from `GET /subscription-plans`. Paying uses the existing flow
  * (`POST /orders {type:SUBSCRIPTION}` -> Snap Custom Tab -> `refresh-status` on the order screen). Premium counts
  * only when `GET /me/subscription` reports ACTIVE; returning from Snap never counts as paid.
  */
@@ -67,7 +68,6 @@ object PremiumCopy {
     val HEADLINE = R.string.premium_headline
     val INTRO = R.string.premium_intro
     val PLAN_BENEFITS = R.string.premium_plan_benefits
-    val SUBSCRIBE = R.string.premium_subscribe
     val CHECK_AGAIN = R.string.premium_check_again
     val LATER = R.string.premium_later
     val NO_PLAN = R.string.premium_no_plan
@@ -111,8 +111,9 @@ data class PremiumOfferUi(
     val loading: Boolean = true,
     val error: UiText? = null,
     val offline: Boolean = false,
-    /** The single active monthly plan; null when the server lists none. */
-    val plan: Plan? = null,
+    /** Monthly and yearly plans as the server lists them (the same plans as "Langganan"). */
+    val monthly: List<Plan> = emptyList(),
+    val yearly: List<Plan> = emptyList(),
     /** The server reports an ACTIVE subscription. */
     val active: Boolean = false,
     /** "Berlangganan" was tapped in this visit: every return re-checks the server. */
@@ -135,17 +136,18 @@ class PremiumOfferViewModel(private val port: PremiumPort) : ViewModel() {
                 coroutineScope {
                     val plans = async { port.plans() }
                     val sub = async { port.currentSubscription() }
-                    monthlyPlans(plans.await().getOrThrow()).firstOrNull() to isActiveSubscription(sub.await().getOrNull())
+                    val all = plans.await().getOrThrow()
+                    Triple(monthlyPlans(all), yearlyPlans(all), isActiveSubscription(sub.await().getOrNull()))
                 }
             }
             result.fold(
-                onSuccess = { (plan, active) -> _state.update { it.copy(loading = false, plan = plan, active = active) } },
+                onSuccess = { (m, y, active) -> _state.update { it.copy(loading = false, monthly = m, yearly = y, active = active) } },
                 onFailure = { e -> _state.update { it.copy(loading = false, error = e.userMessage, offline = e is AppError.Offline) } },
             )
         }
     }
 
-    /** "Berlangganan": the screen opens the existing checkout for the plan. */
+    /** A plan was chosen: the screen opens the existing checkout for it. */
     fun checkoutStarted() = _state.update { it.copy(checkoutStarted = true, status = null) }
 
     /** Back on the screen (ON_RESUME) after a checkout was started: ask the server again. */
@@ -180,13 +182,14 @@ fun PremiumOfferScreen(
     val s by vm.state.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
     LaunchedEffect(s.active) { if (s.active) onActive() }
+    var showYearly by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         TtTopBar(stringResource(PremiumCopy.TITLE), onBack = onBack)
         when {
             s.loading -> LoadingView()
             s.error != null -> ErrorView(s.error!!.asString(), s.offline, vm::load)
-            s.plan == null && !s.active -> EmptyView(stringResource(PremiumCopy.NO_PLAN), description = stringResource(PremiumCopy.NO_PLAN_BODY), actionLabel = stringResource(R.string.action_retry), onAction = vm::load)
+            s.monthly.isEmpty() && s.yearly.isEmpty() && !s.active -> EmptyView(stringResource(PremiumCopy.NO_PLAN), description = stringResource(PremiumCopy.NO_PLAN_BODY), actionLabel = stringResource(R.string.action_retry), onAction = vm::load)
             else -> Column(Modifier.fillMaxSize()) {
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = TtSpacing.screen, vertical = TtSpacing.s2),
@@ -204,7 +207,10 @@ fun PremiumOfferScreen(
                                 style = MaterialTheme.typography.bodyLarge, color = TtTheme.colors.mutedText,
                                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                             )
-                            s.plan?.let { PremiumPlanCard(it) }
+                            PlanPicker(
+                                monthly = s.monthly, yearly = s.yearly, showYearly = showYearly, onPeriod = { showYearly = it },
+                                onChoose = { p -> vm.checkoutStarted(); onCheckout(p.id) },
+                            )
                             if (container.demo.enabled) TtDemoBanner(text = SANDBOX_PAYMENT_BANNER.asString())
                             s.status?.let { msg ->
                                 Text(
@@ -220,43 +226,13 @@ fun PremiumOfferScreen(
                     Modifier.fillMaxWidth().padding(horizontal = TtSpacing.screen, vertical = TtSpacing.s2),
                     verticalArrangement = Arrangement.spacedBy(TtSpacing.s1),
                 ) {
-                    val plan = s.plan
-                    if (plan != null && !s.active) {
-                        TtPrimaryButton(
-                            stringResource(PremiumCopy.SUBSCRIBE), loading = s.checking,
-                            onClick = { vm.checkoutStarted(); onCheckout(plan.id) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                    if (!s.active) {
                         if (s.checkoutStarted) {
                             TtTextButton(stringResource(PremiumCopy.CHECK_AGAIN), onClick = vm::check, loading = s.checking, leadingIcon = Icons.Filled.Refresh, modifier = Modifier.fillMaxWidth())
                         }
                         TtTextButton(stringResource(PremiumCopy.LATER), onClick = onBack, modifier = Modifier.fillMaxWidth())
                     }
                 }
-            }
-        }
-    }
-}
-
-/** Plan name, price/period and benefits exactly as the server lists them. */
-@Composable
-private fun PremiumPlanCard(p: Plan) {
-    TtCard {
-        Text(p.name, style = TtTypeA.panelTitle, modifier = Modifier.semantics { heading() })
-        Text(planPriceLabel(p).asString(), style = TtTypeA.tileTitle, color = MaterialTheme.colorScheme.primary)
-        if (p.description.isNotBlank()) {
-            Spacer(Modifier.height(TtSpacing.s1))
-            Text(p.description, style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText)
-        }
-        if (p.benefits.isNotEmpty()) {
-            Spacer(Modifier.height(TtSpacing.s2))
-            Text(stringResource(PremiumCopy.PLAN_BENEFITS), style = MaterialTheme.typography.labelLarge, color = TtTheme.colors.mutedText)
-        }
-        p.benefits.forEach { b ->
-            Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(vertical = TtSpacing.s1 / 2)) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = TtTheme.colors.success, modifier = Modifier.size(TtIconSize.md))
-                Spacer(Modifier.width(TtSpacing.s2))
-                Text(b, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

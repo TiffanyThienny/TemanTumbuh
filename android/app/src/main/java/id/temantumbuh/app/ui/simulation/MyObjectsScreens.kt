@@ -99,6 +99,8 @@ import id.temantumbuh.app.R
 import id.temantumbuh.app.data.myobjects.MyObject
 import id.temantumbuh.app.data.myobjects.MyObjectException
 import id.temantumbuh.app.data.myobjects.MyObjectStore
+import id.temantumbuh.app.ui.access.LocalActiveChildId
+import id.temantumbuh.app.ui.access.ChildGate
 import id.temantumbuh.app.data.myobjects.newestFirst
 import id.temantumbuh.app.domain.AppLocale
 import id.temantumbuh.app.domain.detection.MyObjectRules
@@ -140,10 +142,21 @@ import kotlin.math.roundToInt
 
 // ================================================================ list
 
+/** The "Benda Kesayanganku" store of the child the open screen belongs to ([ChildGate]). */
+@Composable
+private fun rememberChildObjectStore(): MyObjectStore {
+    val context = LocalContext.current
+    val childId = LocalActiveChildId.current ?: NO_CHILD
+    return remember(context, childId) { MyObjectStore.forChild(context, childId) }
+}
+
+/** Never reached in practice: every route of these screens sits inside [ChildGate]. */
+private const val NO_CHILD = "no-child"
+
 @Composable
 fun MyObjectsScreen(onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Unit, onPlay: () -> Unit) {
     val context = LocalContext.current
-    val store = remember(context) { MyObjectStore.get(context) }
+    val store = rememberChildObjectStore()
     val stored by store.objects.collectAsStateWithLifecycle()
     // Newest added first (the store keeps the oldest first; equal times keep the newer one first).
     val objects = remember(stored) { newestFirst(stored) }
@@ -436,7 +449,7 @@ private class MyObjectEditViewModel(
 @Composable
 fun MyObjectEditScreen(objectId: String?, onBack: () -> Unit) {
     val context = LocalContext.current
-    val store = remember(context) { MyObjectStore.get(context) }
+    val store = rememberChildObjectStore()
     val vm = viewModel(key = "my-object-${objectId ?: "new"}") { MyObjectEditViewModel(store, ImageEmbedderEngine(context), objectId) }
     val s by vm.state.collectAsStateWithLifecycle()
     val latestFrame = remember { AtomicReference<Bitmap?>(null) }
@@ -729,7 +742,7 @@ fun MyObjectsPlayScreen(onBack: () -> Unit, onManage: () -> Unit) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val resumed = lifecycle == Lifecycle.State.RESUMED
     val context = LocalContext.current
-    val store = remember(context) { MyObjectStore.get(context) }
+    val store = rememberChildObjectStore()
     val objects by store.objects.collectAsStateWithLifecycle()
     // Reloaded on every return to this screen (objects may have changed in "Atur benda").
     val prototypes by produceState<List<ObjectPrototype>?>(null, store, resumed) { if (resumed) { store.load(); value = store.prototypes() } }

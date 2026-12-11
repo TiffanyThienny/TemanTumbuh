@@ -9,6 +9,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import id.temantumbuh.app.domain.formatDate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -92,30 +108,43 @@ fun AccountScreen(container: AppContainer, navigate: (String) -> Unit, onLoggedO
                 .padding(start = TtSpacing.s5, end = TtSpacing.s5, top = TtSpacing.s2, bottom = TtSpacing.s8),
             verticalArrangement = Arrangement.spacedBy(TtSpacing.s2),
         ) {
-            ParentHeader(user?.name, user?.email) { navigate(Routes.PROFILE) }
+            ParentHeader(user?.name, user?.email, kids, onEdit = { navigate(Routes.PROFILE) }, onPlans = { navigate(Routes.SUBSCRIPTION) })
             kids.message?.let { m ->
                 if (kids.messageIsError) ErrorBanner(m, onDismiss = childVm::dismissMessage)
                 else TtBanner(m.asString(), BadgeTone.SUCCESS, live = true, actionLabel = stringResource(R.string.action_close), onAction = childVm::dismissMessage)
             }
             ChildrenSection(kids, navigate, onSelect = childVm::select, onRetry = childVm::load)
 
-            TtSectionLabel(stringResource(R.string.section_activity), Modifier.padding(top = TtSpacing.s4))
+            // Simple Akun (human feedback 2026-12-10): one list. Plan and profile editing live in the header,
+            // so their duplicate rows are gone; the language is two chips on one row.
+            TtSectionLabel(stringResource(R.string.section_settings), Modifier.padding(top = TtSpacing.s4))
             TtRowGroup {
-                TtCompactRow(stringResource(R.string.account_my_bookings), onClick = { navigate(Routes.BOOKINGS) })
+                TtCompactRow(stringResource(R.string.account_my_bookings), onClick = { navigate(Routes.BOOKINGS) }, leading = { RowBadge(Icons.Filled.DateRange) })
                 TtListDivider()
-                TtCompactRow(stringResource(R.string.account_order_history), onClick = { navigate(Routes.ORDERS) })
+                TtCompactRow(stringResource(R.string.account_my_materials), onClick = { navigate(Routes.LIBRARY) }, leading = { RowBadge(Icons.Filled.Favorite) })
                 TtListDivider()
-                TtCompactRow(stringResource(R.string.account_learning_history), onClick = { navigate(Routes.HISTORY) })
+                TtCompactRow(stringResource(R.string.account_learning_history), onClick = { navigate(Routes.HISTORY) }, leading = { RowBadge(Icons.Filled.CheckCircle) })
                 TtListDivider()
-                TtCompactRow(stringResource(R.string.account_my_materials), onClick = { navigate(Routes.LIBRARY) })
-            }
-
-            // TT-030 A2: one app language (UI, learning content, TTS); applies at once and is stored on the device.
-            TtSectionLabel(stringResource(R.string.language_label), Modifier.padding(top = TtSpacing.s4))
-            TtRowGroup {
-                Column(Modifier.selectableGroup().padding(horizontal = TtSpacing.s2)) {
-                    listOf("id" to R.string.language_name_id, "en" to R.string.language_name_en).forEach { (code, label) ->
-                        TtRadioRow(stringResource(label), selected = language == code, onClick = {
+                TtCompactRow(stringResource(R.string.account_order_history), onClick = { navigate(Routes.ORDERS) }, leading = { RowBadge(Icons.Filled.ShoppingCart) })
+                TtListDivider()
+                TtCompactRow(stringResource(R.string.account_notif_prefs), onClick = { navigate(Routes.NOTIF_PREFS) }, leading = { RowBadge(Icons.Filled.Notifications) })
+                TtListDivider()
+                TtCompactRow(stringResource(R.string.account_change_password), onClick = { navigate(Routes.PASSWORD) }, leading = { RowBadge(Icons.Filled.Lock) })
+                TtListDivider()
+                TtCompactRow(stringResource(R.string.account_help), onClick = { navigate(Routes.HELP) }, leading = { RowBadge(Icons.Filled.Info) })
+                TtListDivider()
+                // TT-030 A2: one app language (UI, learning content, TTS); applies at once and is stored on the device.
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = TtSize.listItemMin).padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s2)
+                        .selectableGroup(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2),
+                ) {
+                    RowBadge(ImageVector.vectorResource(R.drawable.ic_language))
+                    Spacer(Modifier.width(TtSpacing.s1))
+                    Text(stringResource(R.string.language_row), style = TtTypeA.rowTitle, modifier = Modifier.weight(1f))
+                    listOf("id" to R.string.language_short_id, "en" to R.string.language_short_en).forEach { (code, label) ->
+                        TtFilterChip(stringResource(label), selected = language == code, onClick = {
                             if (language != code) {
                                 // App scope: the activity is recreated with the new language meanwhile.
                                 container.appScope.launch { container.appLanguage.set(code) }
@@ -130,21 +159,7 @@ fun AccountScreen(container: AppContainer, navigate: (String) -> Unit, onLoggedO
                 }
             }
             if (demo) Text(DemoWriteNotes.LANGUAGE.asString(), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
-
-            TtSectionLabel(stringResource(R.string.section_settings), Modifier.padding(top = TtSpacing.s4))
-            TtRowGroup {
-                TtCompactRow(stringResource(R.string.account_subscription), onClick = { navigate(Routes.SUBSCRIPTION) })
-                TtListDivider()
-                TtCompactRow(stringResource(R.string.account_notif_prefs), onClick = { navigate(Routes.NOTIF_PREFS) })
-                TtListDivider()
-                TtCompactRow(stringResource(R.string.account_edit_profile), onClick = { navigate(Routes.PROFILE) })
-                TtListDivider()
-                TtCompactRow(stringResource(R.string.account_change_password), onClick = { navigate(Routes.PASSWORD) })
-                TtListDivider()
-                TtCompactRow(stringResource(R.string.account_help), onClick = { navigate(Routes.HELP) })
-                TtListDivider()
-                LogoutRow { confirmLogout = true }
-            }
+            TtRowGroup { LogoutRow { confirmLogout = true } }
 
             if (demo) {
                 TtSectionLabel(stringResource(R.string.section_demo_mode), Modifier.padding(top = TtSpacing.s4))
@@ -191,31 +206,104 @@ fun AccountScreen(container: AppContainer, navigate: (String) -> Unit, onLoggedO
     }
 }
 
-/** Parent card: initial avatar, name, email and "Ubah" (opens the profile form). */
+/**
+ * Top of Akun (human request 2026-12-10): one sage card with the parent's avatar, greeting and email, an "Ubah
+ * profil" link, and a plan strip that names the ACTIVE plan and its end date (server only), or invites to
+ * choose a plan. Theme colours only.
+ */
 @Composable
-private fun ParentHeader(name: String?, email: String?, onEdit: () -> Unit) {
+private fun ParentHeader(
+    name: String?,
+    email: String?,
+    kids: AccountChildrenUi,
+    onEdit: () -> Unit,
+    onPlans: () -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
-    TtRowGroup {
-        Row(Modifier.padding(TtSpacing.s4), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = TtPillShape, color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer, modifier = Modifier.size(TtSize.avatar)) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = cs.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Row(Modifier.padding(start = TtSpacing.s4, end = TtSpacing.s2, top = TtSpacing.s4, bottom = TtSpacing.s3), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = CircleShape, color = cs.primary, contentColor = cs.onPrimary, modifier = Modifier.size(64.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        val initial = name?.trim()?.firstOrNull()?.uppercaseChar()
+                        if (initial != null) Text(initial.toString(), style = TtTypeA.pageTitle, color = cs.onPrimary, modifier = Modifier.clearAndSetSemantics { })
+                        else Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(32.dp))
+                    }
+                }
+                Spacer(Modifier.width(TtSpacing.s3))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        name ?: stringResource(R.string.account_parent_fallback), style = TtTypeA.panelTitle, color = cs.onSecondaryContainer,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
+                    )
+                    email?.let { Text(it, color = cs.onSecondaryContainer.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                val editA11y = stringResource(R.string.account_edit_parent_a11y)
+                IconButton(
+                    onClick = onEdit,
+                    colors = IconButtonDefaults.iconButtonColors(containerColor = cs.surface, contentColor = cs.primary),
+                    modifier = Modifier.size(TtSize.minTouch),
+                ) { Icon(Icons.Filled.Edit, contentDescription = editA11y, modifier = Modifier.size(TtIconSize.md)) }
+                Spacer(Modifier.width(TtSpacing.s2))
+            }
+            if (kids.serverMode) PlanStrip(kids, onPlans)
+        }
+    }
+}
+
+/** The plan line inside [ParentHeader]: "Paket aktif · Tumbuh Lengkap · s.d. 9 Jan 2027", or "Belum ada paket". */
+@Composable
+private fun PlanStrip(kids: AccountChildrenUi, onPlans: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val sub = kids.activeSubscription
+    val active = kids.premium == true
+    Surface(
+        onClick = onPlans,
+        shape = MaterialTheme.shapes.large,
+        color = cs.surface,
+        modifier = Modifier.fillMaxWidth().padding(start = TtSpacing.s3, end = TtSpacing.s3, bottom = TtSpacing.s3),
+    ) {
+        Row(Modifier.heightIn(min = TtSize.listItemMin).padding(horizontal = TtSpacing.s3, vertical = TtSpacing.s2), verticalAlignment = Alignment.CenterVertically) {
+            Surface(shape = CircleShape, color = if (active) cs.tertiaryContainer else cs.surfaceVariant, modifier = Modifier.size(40.dp)) {
                 Box(contentAlignment = Alignment.Center) {
-                    val initial = name?.trim()?.firstOrNull()?.uppercaseChar()
-                    if (initial != null) Text(initial.toString(), style = TtTypeA.panelTitle, modifier = Modifier.clearAndSetSemantics { })
-                    else Icon(Icons.Filled.Person, contentDescription = null)
+                    Icon(
+                        if (active) Icons.Filled.Star else Icons.Filled.Lock, contentDescription = null,
+                        tint = if (active) cs.onTertiaryContainer else TtTheme.colors.mutedText, modifier = Modifier.size(TtIconSize.md),
+                    )
                 }
             }
             Spacer(Modifier.width(TtSpacing.s3))
             Column(Modifier.weight(1f)) {
-                Text(name ?: stringResource(R.string.account_parent_fallback), style = TtTypeA.panelTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                email?.let { Text(it, color = TtTheme.colors.mutedText, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Text(
+                    stringResource(if (active) R.string.plan_active_badge else R.string.account_plan_none),
+                    style = MaterialTheme.typography.labelLarge, color = if (active) TtTheme.colors.success else TtTheme.colors.mutedText,
+                )
+                Text(
+                    sub?.plan?.name ?: stringResource(if (active) R.string.subscription_active else R.string.account_plan_choose),
+                    style = TtTypeA.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                sub?.let { Text(stringResource(R.string.subscription_valid_until, formatDate(it.endsAt)), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText) }
             }
-            val editA11y = stringResource(R.string.account_edit_parent_a11y)
-            TtTextButton(stringResource(R.string.action_edit), onClick = onEdit, modifier = Modifier.semantics { contentDescription = editA11y })
+            Text(
+                stringResource(if (active) R.string.account_plan_manage else R.string.account_plan_see),
+                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = cs.primary,
+            )
         }
     }
 }
 
 /** "Keluar" row in the error colour (the text carries the meaning; opens a confirmation). */
+private val RowBadgeSize = 36.dp
+
+/** Leading icon of an Akun row: one calm sage circle for every row. */
+@Composable
+private fun RowBadge(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    val cs = MaterialTheme.colorScheme
+    Box(Modifier.size(RowBadgeSize).background(cs.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(TtIconSize.md))
+    }
+}
+
 @Composable
 private fun LogoutRow(onClick: () -> Unit) {
     Row(
@@ -224,8 +312,10 @@ private fun LogoutRow(onClick: () -> Unit) {
             .padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s3),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(TtIconSize.md))
-        Spacer(Modifier.width(TtSpacing.s2))
+        Box(Modifier.size(RowBadgeSize).background(MaterialTheme.colorScheme.errorContainer, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(TtIconSize.md))
+        }
+        Spacer(Modifier.width(TtSpacing.s3))
         Text(stringResource(R.string.logout_action), style = TtTypeA.rowTitle, color = MaterialTheme.colorScheme.error)
     }
 }
@@ -498,10 +588,8 @@ fun HelpScreen(onBack: () -> Unit) {
                 Text(stringResource(R.string.help_about))
             }
             TtCard {
-                SimulationBadge()
-                Spacer(Modifier.height(TtSpacing.s2))
-                Text(simulationDisclaimerText(null).asString(), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.help_simulation))
+                Text(stringResource(R.string.help_ai_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.help_ai))
             }
             TtCard {
                 Text(stringResource(R.string.help_payment_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })

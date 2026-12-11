@@ -56,7 +56,9 @@ const usage = `usage (every subcommand needs DATABASE_URL and APP_ENV=developmen
   seed demo      -expect-db temantumbuh_demo -expect-port PORT [-confirm-existing-data temantumbuh_demo]   (APP_ENV=development)
   seed create-demo-db -expect-db temantumbuh_demo -expect-port PORT [-maintenance-db postgres]   (APP_ENV=development; DATABASE_URL names temantumbuh_demo)
   seed demo-data -expect-db temantumbuh_demo -expect-port PORT -storage-dir <repo>/.tools/devstorage-demo   (APP_ENV=development, MONGO_URI, MONGO_DB=temantumbuh_demo)
-Passwords: only SEED_PASSWORD (admin, demo, demo-data). The -password flag is not accepted.
+  seed teacher -expect-db NAME -expect-port PORT -email EMAIL -name NAME [-bio ..] [-expertise a,b] [-qualifications ..] [-verified-by ADMIN_EMAIL]
+  seed materials -expect-db NAME -expect-port PORT -manifest <out>/manifest.json -storage-dir <STORAGE_DIR>
+Passwords: only SEED_PASSWORD (admin, teacher, demo, demo-data). The -password flag is not accepted.
 Exit codes: 0 ok, 1 error, 2 usage/missing input, 3 refused by a safety check (also -plan when it would refuse).`
 
 // Options are the command's dependencies; tests inject their own.
@@ -105,6 +107,10 @@ func Run(ctx context.Context, args []string, o Options) int {
 		return r.reference(ctx, rest)
 	case "admin":
 		return r.admin(ctx, rest)
+	case "teacher":
+		return r.teacher(ctx, rest)
+	case "materials":
+		return r.materials(ctx, rest)
 	case "demo":
 		return r.demo(ctx, rest)
 	case "demo-data":

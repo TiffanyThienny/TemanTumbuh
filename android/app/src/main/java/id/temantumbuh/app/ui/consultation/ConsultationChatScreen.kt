@@ -95,7 +95,15 @@ fun ConsultationChatScreen(container: AppContainer, bookingId: String, onBack: (
             )
             s.booking is UiState.Loading -> SkeletonList(count = 3)
             s.booking is UiState.Error -> (s.booking as UiState.Error).let { ErrorView(it.message.asString(), it.offline, vm::load) }
-            s.active -> ActiveChat(s, vm)
+            s.active -> {
+                // TT-048: a Video Call booking shows the in-app call above the chat of the same session.
+                val booking = (s.booking as? UiState.Success)?.data
+                val sid = s.session?.id
+                val video: (@Composable () -> Unit)? = if (sid != null && isVideoChannel(booking?.service?.channel)) {
+                    { VideoCallPanel({ container.consultationSessionRepository.video(sid) }, booking?.teacher?.name.orEmpty()) }
+                } else null
+                ActiveChat(s, vm, video)
+            }
             else -> ChatLobby(s, (s.booking as UiState.Success<Booking>).data, now, vm)
         }
     }
@@ -144,7 +152,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 // ================================================================ active session
 
 @Composable
-private fun ActiveChat(s: ChatState, vm: ConsultationChatViewModel) {
+private fun ActiveChat(s: ChatState, vm: ConsultationChatViewModel, video: (@Composable () -> Unit)? = null) {
     val booking = (s.booking as? UiState.Success)?.data
     val listState = rememberLazyListState()
     LaunchedEffect(s.messages.size) {
@@ -173,6 +181,7 @@ private fun ActiveChat(s: ChatState, vm: ConsultationChatViewModel) {
             TtStatusTag(stringResource(R.string.chat_status_active), BadgeTone.SUCCESS)
             TtButton(stringResource(R.string.chat_end_button), onClick = { vm.requestEnd(EndOrigin.BUTTON) }, variant = TtButtonVariant.TEXT)
         }
+        video?.invoke()
         Column(Modifier.padding(horizontal = TtSpacing.s5), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
             TtBanner(stringResource(R.string.chat_stay_in_app), BadgeTone.INFO)
             if (s.connectionProblem) TtBanner(stringResource(R.string.chat_connection_problem), BadgeTone.WARNING, live = true)

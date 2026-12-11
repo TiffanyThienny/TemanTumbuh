@@ -51,3 +51,31 @@ docs: ADR 0016 amendment, `docs/design/tokens.md`, `docs/design/design-system.md
 - `Tabs`: no scrollbar arrows (inset bottom line, hidden scrollbar, no -mb-px overflow).
 - `next.config.ts` `devIndicators: false`; `src/app/icon.svg` (brand leaf) replaces the default Next `favicon.ico`.
 - Verified: tsc 0, lint clean, vitest 228/228; screenshots of schedule, earnings, notifications at 1536x864, 0 console errors; `/icon.svg` served and linked.
+
+### 2026-12-09 revision 5 (landing before login)
+- Landing pages already existed (web `/`, Android `Routes.LANDING` as the signed-out start). A deliberate logout now returns there: web `logout()` → `/`; Android Account logout → `toLanding`. Session expiry and password change still open the login form.
+- Web landing hero illustration in a rounded card (no hard edge).
+- Verified: tsc 0, lint clean, vitest 228/228; Android 449 tests, 0 failures, assembleDebug OK; web landing screenshots 1440 and 390 wide, 0 console errors; APK installed on RRGYB07QK0A. The Android landing itself was not viewed (the phone is signed in).
+
+### 2026-12-09 revision 6 (landing redesign after the human's phone and laptop mockups)
+- Web `/` rebuilt (`web/src/app/page.tsx`, new `web/src/components/landing/illustrations.tsx`): header with nav and mobile menu, headline "Temani Setiap Langkah Kecil, Tumbuhkan Potensi Besarnya." with accent phrase and swoosh, family illustration, 5 tinted feature cards, app preview with checklist, plans (from `/plans`), "Janji Kami", teacher card, FAQ, closing banner, footer.
+- "Unduh Aplikasi" uses the optional `ANDROID_APP_URL` (https only, `web/src/lib/env.ts`, `.env.example`); without it the button scrolls to a "Segera tersedia" banner. No store URL is invented.
+- Not copied from the mockup: testimonials (none exist; replaced by "Janji Kami"), psychologist claims, "+80%" figures, "hingga sekolah dasar".
+- Android `LandingScreen.kt` redesigned in the same style (top bar with Masuk, accent headline, Canvas family scene, 2×2 feature cards, "Belajar Jadi Lebih Menyenangkan" panel, trial card, "Mulai Sekarang" / "Saya sudah punya akun"). New ID/EN strings; unused landing strings removed.
+- Verified: web tsc 0, lint clean, vitest 228/228; screenshots 1440 and 390 wide, 0 console errors. Android 449 tests, 0 failures, assembleDebug OK; APK installed on RRGYB07QK0A. The Android landing was not viewed (the phone was in use; it shows only when signed out).
+
+### 2026-12-09 revision 7 (human feedback: "logo jelek, tampilan kurang oke")
+- New sprout logo (sage leaf + Soft Mustard leaf on one stem), no dark circle: web `BrandMark`/`SproutMark` (`web/src/components/ui/brand.tsx`, used by landing, auth layout and app shell), favicon `web/src/app/icon.svg`, Android `drawable/ic_tt_logo.xml` (landing top bar) and `ic_launcher_foreground.xml` (launcher icon); colour `tt_logo_mustard` added in `values/themes.xml`.
+- Web landing polish: redrawn family scene (hair, eyes, open book, house, bushes, soft bottom edge), nav with "Beranda" active, feature cards with gradient and icon circle, leaf sprigs, light sage closing banner with white pill button, hills under the footer.
+- Verified: web tsc 0, lint clean, vitest 228/228; screenshots 1440 and 390 wide, 0 console errors. Android 449 tests, 0 failures, assembleDebug OK; APK installed on RRGYB07QK0A (not viewed on the device).
+
+### 2026-12-10 revision 8 (human mockup: puzzle landing for the phone)
+- Android `ui/landing/LandingScreen.kt` rewritten to the human's poster: corner blobs, two smiling puzzle-piece mascots (long-press still opens `ServerAddressDialog`, TT-046), "TemanTumbuh" title, tagline with rays and mustard underline, mother-and-child tablet scene (blocks, toy car, plants, stars), 2×2 interlocking puzzle cards (camera, learning guide, teacher consultation, progress) and the dark-sage motto pill; bottom bar "Mulai Sekarang" / "Saya sudah punya akun" unchanged. Theme/`TtIllustration` colours only.
+- Strings: added `landing_tagline`, `landing_puzzle_*` (4), `landing_motto` (ID/EN); removed 27 landing strings no longer used.
+- Verified: Android 459 tests, 0 failures, assembleDebug OK. Not installed: no device was connected over adb. Web landing unchanged.
+
+### 2026-12-10 revision 9 (human: "ubah semua logonya pake ini", puzzle mascots logo)
+- Source logo from the human saved as `docs/design/brand/temantumbuh-logo.png`; derived assets: mark (mascots only, letters removed by connected-component crop) and full logo (mascots + wordmark).
+- Android: `drawable-nodpi/tt_logo_full.png` (landing title image, long-press still opens the server dialog), `tt_logo_mark.png` (auth header), `ic_launcher_foreground.png` (adaptive launcher, mascots inside the 66dp safe zone, background now `tt_background` cream). Removed `drawable/ic_launcher_foreground.xml`, `drawable/ic_tt_logo.xml`, colour `tt_logo_mustard`, and the drawn `PuzzleMascots` canvas.
+- Web: `BrandMark` now uses `PuzzleMark` (`/brand/tt-logo-mark.png`, next/image) in landing, auth layout and app shell; favicon `src/app/icon.png` + `apple-icon.png` replace `icon.svg`; `public/brand/tt-logo-full.png` available.
+- Verified: web tsc 0, lint clean, vitest 228/228; /login header screenshot at 1× and 4× clean, /icon.png 200, 0 console errors. Android 459 tests, 0 failures, assembleDebug OK. Not installed on the phone (no adb device).

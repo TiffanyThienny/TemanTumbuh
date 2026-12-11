@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -56,8 +58,12 @@ private sealed interface ChildGateState {
     data object Checking : ChildGateState
     data object Missing : ChildGateState
     data class Failed(val message: String, val offline: Boolean) : ChildGateState
-    data object Open : ChildGateState
+    /** [childId]: the selected child; per-child local data (Benda Kesayanganku, Menggambar Ajaib) is scoped to it. */
+    data class Open(val childId: String) : ChildGateState
 }
+
+/** The child the open learning screens belong to (set by [ChildGate]); null outside the gate. */
+val LocalActiveChildId = staticCompositionLocalOf<String?> { null }
 
 /**
  * TT-042 (human request 2026-12-08): every learning menu opens only after the parent has filled in at least one
@@ -73,8 +79,8 @@ fun ChildGate(
     content: @Composable () -> Unit,
 ) {
     val children = container.demo.children
-    val known = ChildGateMemory.hasChild
-    var state by remember { mutableStateOf<ChildGateState>(if (known) ChildGateState.Open else ChildGateState.Checking) }
+    val known = ChildGateMemory.childId
+    var state by remember { mutableStateOf<ChildGateState>(if (known != null) ChildGateState.Open(known) else ChildGateState.Checking) }
     val scope = rememberCoroutineScope()
     val res = LocalContext.current.resources
     val changes by children.changes.collectAsState()
@@ -82,20 +88,21 @@ fun ChildGate(
     suspend fun check() {
         children.load().fold(
             onSuccess = { list ->
-                ChildGateMemory.hasChild = list.isNotEmpty()
-                state = if (list.isNotEmpty()) ChildGateState.Open else ChildGateState.Missing
+                val id = if (list.isEmpty()) null else (children.selectedId()?.takeIf { s -> list.any { it.profile.id == s } } ?: list.first().profile.id)
+                ChildGateMemory.childId = id
+                state = if (id != null) ChildGateState.Open(id) else ChildGateState.Missing
             },
             onFailure = { e ->
-                if (state != ChildGateState.Open) state = ChildGateState.Failed(e.userMessage.resolve(res), e is AppError.Offline)
+                if (state !is ChildGateState.Open) state = ChildGateState.Failed(e.userMessage.resolve(res), e is AppError.Offline)
             },
         )
     }
     LaunchedEffect(changes) { check() }
     // Back from "Tambah profil anak": check again.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (state != ChildGateState.Open) scope.launch { check() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (state !is ChildGateState.Open) scope.launch { check() } }
 
     when (val s = state) {
-        ChildGateState.Open -> content()
+        is ChildGateState.Open -> CompositionLocalProvider(LocalActiveChildId provides s.childId) { content() }
         ChildGateState.Checking -> Column(Modifier.fillMaxSize()) {
             if (onBack != null) TtTopBar(stringResource(R.string.child_gate_title), onBack = onBack)
             LoadingView()
@@ -108,9 +115,13 @@ fun ChildGate(
     }
 }
 
-/** Process memory: a parent who already has a profile does not see the check again on every screen. */
-internal object ChildGateMemory {
-    @Volatile var hasChild: Boolean = false
+/**
+ * Process memory: a parent who already has a profile does not see the check again on every screen. Holds the
+ * selected child id; cleared on logout and session expiry so another account never opens with it.
+ */
+object ChildGateMemory {
+    @Volatile var childId: String? = null
+    fun clear() { childId = null }
 }
 
 @Composable

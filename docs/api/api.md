@@ -46,6 +46,7 @@ These clarify response shapes and behaviour as implemented. The Android contract
   - No locking: `ChildProfile.locked` stays in the shape but is always `false`. `CHILD_LOCKED` (409) is no longer returned by `PATCH /me/children/{id}` or `POST /learning/sessions`; existing profiles stay editable, deletable and usable for sessions after the subscription ends.
   - Affected clients: Android ("Tambah anak" without a subscription goes to the Premium offer; never shows a profile as locked; `CHILD_LOCKED` handling becomes dead code). Web does not use these routes.
 
+- 2026-12-10 (TT-048, ADR 0025, additive, approved by the human): in-app Video Call. New `POST /consultation-sessions/{id}/video`, `ConsultationVideo` object, error codes 409 `VIDEO_NOT_AVAILABLE`, 503 `VIDEO_NOT_CONFIGURED`, 503 `VIDEO_UNAVAILABLE`; `/health/ready` and `/admin/integrations` report `video`. Documented the existing `Service.channel` and availability `channel`/`specific_date` (migration 0006; were missing here). No migration.
 - 2026-12-02 (TT-034, **breaking for Parent registration**, approved by the human): email verification, password policy, phone format. See [Email verification and account rules (TT-034)](#email-verification-and-account-rules-tt-034).
   - `POST /auth/register/parent` no longer returns tokens: 201 `{user, verification_required: true, email_sent}`. Without an email provider it returns 503 `EMAIL_NOT_CONFIGURED` and creates nothing.
   - New `POST /auth/verify-email` (`{email, code, password}`, returns `{user, tokens}`) and `POST /auth/verify-email/resend` (always 202).
@@ -72,14 +73,14 @@ Error: `{"error": {"code": "VALIDATION_ERROR", "message": "human readable", "det
 | 402 | CHILD_LIMIT_REACHED | creating any child profile needs an ACTIVE subscription (`details: {"limit":0,"requires":"SUBSCRIPTION"}`, TT-033) |
 | 403 | FORBIDDEN | wrong role, not owner, account suspended (`ACCOUNT_SUSPENDED`), teacher not verified (`TEACHER_NOT_VERIFIED`), Parent email not verified at login (`EMAIL_NOT_VERIFIED`, TT-034) |
 | 404 | NOT_FOUND | missing or not visible to caller (`CHILD_NOT_FOUND` for a session `child_id`) |
-| 409 | CONFLICT | state conflict: `INVALID_TRANSITION`, `SLOT_UNAVAILABLE`, `ALREADY_OWNED`, `EMAIL_TAKEN`, `SIMULATION_DISABLED`, `LAST_ADMIN`, `BOOKING_NOT_CONFIRMED`, `SESSION_WINDOW_CLOSED`, `SESSION_ENDED` |
+| 409 | CONFLICT | state conflict: `INVALID_TRANSITION`, `SLOT_UNAVAILABLE`, `ALREADY_OWNED`, `EMAIL_TAKEN`, `SIMULATION_DISABLED`, `LAST_ADMIN`, `BOOKING_NOT_CONFIRMED`, `SESSION_WINDOW_CLOSED`, `SESSION_ENDED`, `VIDEO_NOT_AVAILABLE` |
 | 410 | CODE_EXPIRED | email verification code expired, attempts exhausted or none pending (TT-034) |
 | 413 | FILE_TOO_LARGE | upload limit |
 | 415 | UNSUPPORTED_FILE_TYPE | upload type |
 | 422 | VALIDATION_ERROR | field validation (`details` per field); `CHILD_AGE_OUT_OF_RANGE` for a child birth year outside the creation range; `BOOKING_TOO_FAR` (TT-032) for a booking/reschedule `start_at` beyond the [booking limit](#booking-limit-tt-032), `details: {"max_date":"YYYY-MM-DD"}`; `INVALID_CODE` (TT-034) for a wrong email verification code (`details: {"attempts_left":"N"}` when the account has a pending code) |
 | 429 | RATE_LIMITED | too many requests |
 | 502 | PAYMENT_PROVIDER_ERROR | Midtrans unreachable/rejected |
-| 503 | SERVICE_UNAVAILABLE | dependency down (e.g. MongoDB for learning sessions); `EMAIL_NOT_CONFIGURED` (TT-034) for Parent registration or a resend without an SMTP provider |
+| 503 | SERVICE_UNAVAILABLE | dependency down (e.g. MongoDB for learning sessions); `EMAIL_NOT_CONFIGURED` (TT-034) for Parent registration or a resend without an SMTP provider; `VIDEO_NOT_CONFIGURED` / `VIDEO_UNAVAILABLE` (TT-048) for video calls |
 
 Lists accept `page` (default 1), `page_size` (default 20, max 100), and where noted `q`, `sort`, filters.
 Auth header: `Authorization: Bearer <access_token>`. "Auth" column: `-` public, `any` any logged-in role, else the required role.
@@ -126,7 +127,8 @@ Order         { "id", "order_code", "type", "status", "total_amount", "currency"
 Payment       { "provider": "MIDTRANS", "status", "snap_token", "redirect_url", "payment_type",
                 "client_key", "is_production" }      // snap_token/redirect_url only while PENDING and only to the owner
 Subscription  { "id", "plan": Plan, "status", "starts_at", "ends_at", "order_id", "created_at" }
-Service       { "id", "teacher_id", "title", "description", "duration_minutes", "price", "is_active", "is_suspended" }
+Service       { "id", "teacher_id", "title", "description", "duration_minutes", "price", "channel": "CHAT|VIDEO_CALL|BOTH", "is_active", "is_suspended" }
+ConsultationVideo { "url", "room", "token", "expires_at" }
 Slot          { "start_at", "end_at" }
 Booking       { "id", "service": Service, "teacher": {"id","name","photo_url"}, "parent": {"id","name"},
                 "start_at", "end_at", "status", "topic_note", "teacher_notes",
@@ -370,9 +372,9 @@ Consultations can be booked at most 1 calendar month ahead (human decision 2026-
 | POST | /teacher/materials/{id}/withdraw | PENDING → DRAFT |
 | POST | /teacher/materials/{id}/unpublish | APPROVED → UNPUBLISHED |
 | GET | /teacher/materials/{id}/moderation | history `[{action, from_status, to_status, reason, actor_name, created_at}]` |
-| GET/POST | /teacher/services | POST `{title, description, duration_minutes(15-180), price}`; requires VERIFIED |
-| PATCH | /teacher/services/{id} | partial update incl. `is_active` |
-| GET/PUT | /teacher/availability | PUT `{rules:[{weekday 0-6 (0=Sunday), start_time "HH:MM", end_time "HH:MM"}]}` replaces all; timezone Asia/Jakarta |
+| GET/POST | /teacher/services | POST `{title, description, duration_minutes(15-180), price, channel?}`; `channel` is `CHAT` (default), `VIDEO_CALL` or `BOTH` (migration 0006); requires VERIFIED |
+| PATCH | /teacher/services/{id} | partial update incl. `channel` and `is_active` |
+| GET/PUT | /teacher/availability | PUT `{rules:[{weekday 0-6 (0=Sunday), specific_date? "YYYY-MM-DD", start_time "HH:MM", end_time "HH:MM", channel? CHAT\|VIDEO_CALL\|BOTH (default BOTH)}]}` replaces all; timezone Asia/Jakarta. Rules of one day (or date) never overlap, whatever their channel (422). A service only gets slots from rules whose channel matches its own (`BOTH` matches both) |
 | GET | /teacher/bookings | `?status&scope=upcoming|past` |
 | GET | /teacher/bookings/{id} | owner |
 | POST | /teacher/bookings/{id}/accept | empty body or `{}`; WAITING_CONFIRMATION → CONFIRMED. Any field (including `meeting_url`) → 422 |
@@ -406,6 +408,7 @@ Implemented in TT-031 ([ADR 0019](../adr/0019-in-app-only-consultation-sessions.
 | POST | /consultation-sessions/{id}/end | participant | `{reason?: "LEFT_APP"|"USER_ENDED"}` → ConsultationSession. An empty body, `{}` or a missing/null `reason` means `USER_ENDED`. Idempotent: an ended session is returned unchanged (200). 422 for another reason value or an unknown field |
 | GET | /consultation-sessions/{id}/messages | participant | `?after_seq=0&limit=100` (`after_seq` ≥ 0, default 0; `limit` 1–200, default 100; else 422) → `{data: ConsultationMessage[]}` (plain array) with `seq > after_seq`, ascending `seq`. Readable after the session ended |
 | POST | /consultation-sessions/{id}/messages | participant | `{body}` → 201 ConsultationMessage. `body` is trimmed and must be 1–2000 characters (422 otherwise; unknown fields also 422); 409 `SESSION_ENDED` if the session is not `ACTIVE` |
+| POST | /consultation-sessions/{id}/video | participant | TT-048, ADR 0025. Empty body or `{}` (any field 422) → ConsultationVideo: a LiveKit join token for the room `tt-<session id>`, valid 10 min and never past `closes_at`. Only for an `ACTIVE` session (409 `SESSION_ENDED`) of a `VIDEO_CALL` or `BOTH` booking (409 `VIDEO_NOT_AVAILABLE` for `CHAT`). Counts as presence. 503 `VIDEO_NOT_CONFIGURED` without LiveKit settings, 503 `VIDEO_UNAVAILABLE` when the LiveKit server cannot create the room. No meeting link is ever returned; the room is closed when the session ends |
 
 Rules (all enforced by the backend):
 - **Participants.** "participant" means the booking's Parent or the booking's Teacher. Anyone else (other Parents and Teachers, and Admins) gets 404 `NOT_FOUND` on every session endpoint; a malformed id is also 404. A Teacher calling a `/bookings/{id}/sessions` route or a Parent calling a `/teacher/...` route gets 403 (role groups).
@@ -420,6 +423,7 @@ Rules (all enforced by the backend):
 - **Known limitation (review L5, follow-up).** Every request that touches a session, including the polling `GET`s, takes the session row lock `FOR UPDATE` so that expiry is evaluated consistently. Two participants polling every 2–3 s serialize on that row, which is fine at the current scale. There is no per-user rate limit on these routes yet. Planned: lock only when an expiry is due, and/or a per-principal limiter on `/consultation-sessions/*`.
 - `seq` is a JSON number (int64). The session lists (`GET .../sessions`) and message lists are `{data: [...]}` without `meta`; the session lists evaluate expiry first, so a stale session already shows `ENDED`.
 - Booking responses have no `meeting_url` key; `POST /teacher/bookings/{id}/accept` (empty body or `{}`) and `PATCH /teacher/bookings/{id}` refuse it with 422.
+- **Video Call (TT-048, ADR 0025).** A `VIDEO_CALL` or `BOTH` booking uses the same session for its video: clients start or join the session, then call `POST /consultation-sessions/{id}/video` and connect to `url` with `token` (LiveKit SDK). Heartbeats and the end rules stay the same; leaving the app or the page ends the session and the backend closes the room (on the end request, on a lazy expiry, and in a cleanup worker every 30 s that also applies the expiry rules). The LiveKit server must run with room auto-create disabled, so a token of an ended session cannot reopen its room. The token is a media token scoped to one room, not an account token.
 
 ## Notifications and devices (any role)
 

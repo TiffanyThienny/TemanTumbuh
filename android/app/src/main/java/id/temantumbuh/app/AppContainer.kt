@@ -17,6 +17,7 @@ import id.temantumbuh.app.data.demo.createDemoMode
 import id.temantumbuh.app.data.local.AppDatabase
 import id.temantumbuh.app.data.prefs.AppLanguage
 import id.temantumbuh.app.data.prefs.PreferencesRepository
+import id.temantumbuh.app.data.prefs.ServerAddress
 import id.temantumbuh.app.data.push.DeviceRegistrar
 import id.temantumbuh.app.data.push.FirebasePushTokenProvider
 import id.temantumbuh.app.data.repository.*
@@ -42,10 +43,13 @@ private val Context.prefsDataStore by preferencesDataStore(name = "preferences")
 
 /** Manual dependency container (no DI framework). One instance per process, owned by [TemanTumbuhApp]. */
 class AppContainer(context: Context) {
+    /** Application context, for per-child local data (Benda Kesayanganku, Menggambar Ajaib). */
+    val appContext: Context = context.applicationContext
+
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** API root including the version prefix, e.g. http://10.0.2.2:8080/api/v1/ */
-    val apiRoot: String = BuildConfig.API_BASE_URL.trimEnd('/') + "/api/v1/"
+    val apiRoot: String = (ServerAddress.read(context) ?: BuildConfig.API_BASE_URL).trimEnd('/') + "/api/v1/"
 
     val tokenStore: TokenStore = KeystoreTokenStore(context.tokenDataStore)
     val preferences = PreferencesRepository(context.prefsDataStore)

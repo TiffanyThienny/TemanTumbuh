@@ -32,6 +32,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
@@ -112,6 +113,15 @@ private object LearnSize {
     val dateBlock = 46.dp
     /** Category mark of the compact Belajar rows. */
     val rowMark = 40.dp
+    /** Category list (TT-047): hero drawing, progress bar and activity tiles. */
+    val heroArtWidth = 80.dp
+    val heroArtHeight = 48.dp
+    val heroBar = 6.dp
+    val tileBadge = 40.dp
+    val tileBadgeArt = 32.dp
+    val tileMini = 12.dp
+    val tileCheck = 22.dp
+    const val TILE_MAX_COUNT = 10
     /** Session summary (TT-032): celebration drawing, category mark and stat icon disc. */
     val celebrationWidth = 176.dp
     val celebrationHeight = 132.dp
@@ -437,13 +447,13 @@ fun LearningCategoryScreen(container: AppContainer, code: String, onBack: () -> 
                 val keys = contents.map { it.key.ifBlank { it.id } }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     ContentWidth {
-                        Column(Modifier.padding(horizontal = TtSpacing.learningScreen), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-                            Text(
-                                stringResource(R.string.category_meta, categoryCountText(code, contents.size).asString(), childLabel(s.childName).asString()),
-                                style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
-                            )
-                        }
-                        LearningPath(code, contents, s.statuses) { key -> navigate(Routes.learning(code, key)) }
+                        CategoryHero(
+                            code = code,
+                            meta = stringResource(R.string.category_meta, categoryCountText(code, contents.size).asString(), childLabel(s.childName).asString()),
+                            done = keys.count { s.statuses[it] == ProgressStatus.DONE },
+                            total = keys.size,
+                        )
+                        LearningGrid(code, contents, s.statuses) { key -> navigate(Routes.learning(code, key)) }
                         if (code == "OBJECT") {
                             Text(
                                 stringResource(R.string.detection_cartoon_note),
@@ -474,102 +484,149 @@ fun LearningCategoryScreen(container: AppContainer, code: String, onBack: () -> 
 }
 
 
-/**
- * B-style learning path: round discs on a dotted vertical line with staggered indents; the disc ring /
- * fill shows the local status (Tuntas / Sedang / none). Each row is one >= 64dp touch target.
- */
+/** Colour family of a tile, cycling through the four category palettes so the list reads playful (theme colours only). */
+private val TILE_PALETTE_CODES = listOf("NUMBER", "LETTER", "VOCABULARY", "OBJECT")
+
+/** Header card of a category list: the category drawing, "11 kegiatan · dampingi Nara" and the local progress. */
 @Composable
-private fun LearningPath(code: String, items: List<LearningContent>, statuses: Map<String, ProgressStatus>, onOpen: (String) -> Unit) {
-    val line = MaterialTheme.colorScheme.primaryContainer
-    val density = LocalDensity.current
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = TtSpacing.s3)
-            .drawBehind {
-                val x = with(density) { (TtSpacing.s4 + LearnSize.disc / 2).toPx() }
-                val inset = with(density) { (LearnSize.disc / 2).toPx() }
-                val w = with(density) { LearnSize.pathLine.toPx() }
-                drawLine(
-                    line, Offset(x, inset), Offset(x, size.height - inset), w, StrokeCap.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.01f, w * 2.2f)),
+private fun CategoryHero(code: String, meta: String, done: Int, total: Int) {
+    val palette = categoryPalette(code)
+    Surface(
+        color = palette.container,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = TtSpacing.learningScreen, vertical = TtSpacing.s2),
+    ) {
+        Row(Modifier.padding(horizontal = TtSpacing.s3, vertical = TtSpacing.s2), verticalAlignment = Alignment.CenterVertically) {
+            CategoryArt(code, Modifier.size(LearnSize.heroArtWidth, LearnSize.heroArtHeight).clearAndSetSemantics { })
+            Spacer(Modifier.width(TtSpacing.s3))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                Text(meta, style = MaterialTheme.typography.bodySmall, color = palette.onContainer)
+                Text(
+                    stringResource(R.string.done_of_total, done, total),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = palette.onContainer,
                 )
-            },
+                LinearProgressIndicator(
+                    progress = { if (total == 0) 0f else done.toFloat() / total },
+                    modifier = Modifier.fillMaxWidth().height(LearnSize.heroBar).clearAndSetSemantics { },
+                    color = palette.ink,
+                    trackColor = MaterialTheme.colorScheme.surface,
+                    strokeCap = StrokeCap.Round,
+                    drawStopIndicator = {},
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Two-column grid of colourful activity tiles. Each tile is one touch target: a round badge with the numeral,
+ * letter or cartoon, a small counting preview for numbers, the word, its sentence and the local status.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LearningGrid(code: String, items: List<LearningContent>, statuses: Map<String, ProgressStatus>, onOpen: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = TtSpacing.learningScreen, vertical = TtSpacing.s1)) {
+    // Compact tiles: three per row on phones, more on wide screens and fewer at large font scales.
+    val fontScale = LocalDensity.current.fontScale
+    val columns = ((maxWidth.value / (if (fontScale > 1.3f) 150f else 104f)).toInt()).coerceIn(2, 6)
+    Column(
+        Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(TtSpacing.s2),
     ) {
-        items.forEachIndexed { i, content ->
-            val key = content.key.ifBlank { content.id }
-            val status = statuses[key]
-            val text = pathRowText(code, content.display, content.wordId, content.wordEn, content.sentenceId, demoObject(content.key)?.group)
-            val label = progressLabel(status)?.let { stringResource(it) }
-            val subtitle = text.subtitle.asString()
-            val rowA11y = listOfNotNull(text.title, subtitle.takeIf { it.isNotBlank() }, label ?: stringResource(R.string.not_started)).joinToString(", ")
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = TtSize.learningControl)
-                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open_activity)) { onOpen(key) }
-                    .padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s1)
-                    .clearAndSetSemantics {
-                        contentDescription = rowA11y
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(Modifier.width(pathIndentDp(i).dp))
-                PathDisc(learningArtKey(code, content.key, content.wordId, content.wordEn), text.glyph, status)
-                Spacer(Modifier.width(TtSpacing.s3))
-                Column(Modifier.weight(1f)) {
-                    Text(text.title, style = TtTypeA.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        items.withIndex().chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                row.forEach { (i, content) ->
+                    LearningTile(code, i, content, statuses[content.key.ifBlank { content.id }], onOpen, Modifier.weight(1f).fillMaxHeight())
                 }
-                if (label != null) {
-                    Spacer(Modifier.width(TtSpacing.s2))
-                    StatusLabel(status!!)
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LearningTile(
+    code: String,
+    index: Int,
+    content: LearningContent,
+    status: ProgressStatus?,
+    onOpen: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val key = content.key.ifBlank { content.id }
+    val palette = categoryPalette(TILE_PALETTE_CODES[index % TILE_PALETTE_CODES.size])
+    val text = pathRowText(code, content.display, content.wordId, content.wordEn, content.sentenceId, demoObject(content.key)?.group)
+    val subtitle = text.subtitle.asString()
+    val label = progressLabel(status)?.let { stringResource(it) }
+    val a11y = listOfNotNull(text.title, subtitle.takeIf { it.isNotBlank() }, label ?: stringResource(R.string.not_started)).joinToString(", ")
+    val artKey = learningArtKey(code, content.key, content.wordId, content.wordEn)
+    Surface(
+        color = palette.container,
+        shape = MaterialTheme.shapes.large,
+        border = if (status == ProgressStatus.DONE) BorderStroke(TtBorderWidth.strong, TtTheme.colors.success) else null,
+        modifier = modifier
+            .heightIn(min = TtSize.minTouch)
+            .clip(MaterialTheme.shapes.large)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open_activity)) { onOpen(key) }
+            .clearAndSetSemantics { contentDescription = a11y },
+    ) {
+        Column(Modifier.padding(TtSpacing.s2), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Box(
+                    Modifier.size(LearnSize.tileBadge).background(MaterialTheme.colorScheme.surface, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (artKey != null) ObjectArt(artKey, Modifier.size(LearnSize.tileBadgeArt))
+                    else Text(text.glyph, style = TtTypeA.panelTitle, color = palette.ink, maxLines = 1)
+                }
+                Spacer(Modifier.weight(1f))
+                TileStatus(status)
+            }
+            if (code == "NUMBER") {
+                val qty = countingQuantity(content.display).coerceAtMost(LearnSize.TILE_MAX_COUNT)
+                val countKey = countingArtKey(content.sentenceId)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s1 / 4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1 / 4)) {
+                    if (qty == 0) {
+                        Box(Modifier.size(LearnSize.tileMini).border(TtBorderWidth.strong, palette.ink, CircleShape))
+                    }
+                    repeat(qty) {
+                        if (countKey != null) ObjectArt(countKey, Modifier.size(LearnSize.tileMini))
+                        else Box(Modifier.size(LearnSize.tileMini).background(palette.ink, CircleShape))
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f, fill = false))
+            Column {
+                Text(text.title, style = TtTypeA.rowTitle, color = palette.onContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = palette.onContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
     }
 }
 
+/** Status corner of a tile: a check for Tuntas, a small "Sedang" pill, nothing when not started. */
 @Composable
-private fun StatusLabel(status: ProgressStatus) {
-    val color = if (status == ProgressStatus.DONE) TtTheme.colors.success else MaterialTheme.colorScheme.tertiary
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (status == ProgressStatus.DONE) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = color, modifier = Modifier.size(TtIconSize.sm))
-            Spacer(Modifier.width(TtSpacing.s1 / 2))
-        }
-        Text(progressLabel(status)?.let { stringResource(it) }.orEmpty(), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = color)
-    }
-}
-
-/** Round disc: cartoon art for Benda and the drawn Kosakata words (status ring), otherwise the glyph on a status fill. */
-@Composable
-private fun PathDisc(artKey: String?, glyph: String, status: ProgressStatus?) {
-    val cs = MaterialTheme.colorScheme
-    if (artKey != null) {
-        val ring = when (status) {
-            ProgressStatus.DONE -> cs.primary
-            ProgressStatus.IN_PROGRESS -> cs.tertiary
-            null -> cs.outlineVariant
-        }
-        Box(
-            Modifier.size(LearnSize.disc).background(cs.surface, CircleShape).border(LearnSize.ring, ring, CircleShape),
+private fun TileStatus(status: ProgressStatus?) {
+    val c = TtTheme.colors
+    when (status) {
+        ProgressStatus.DONE -> Box(
+            Modifier.size(LearnSize.tileCheck).background(c.success, CircleShape),
             contentAlignment = Alignment.Center,
-        ) { ObjectArt(artKey, Modifier.size(LearnSize.discArt)) }
-    } else {
-        val (bg, fg) = when (status) {
-            ProgressStatus.DONE -> cs.primary to cs.onPrimary
-            ProgressStatus.IN_PROGRESS -> cs.tertiaryContainer to cs.onTertiaryContainer
-            null -> cs.surface to cs.onSurface
+        ) { Icon(Icons.Filled.Check, contentDescription = null, tint = c.onSuccess, modifier = Modifier.size(TtIconSize.sm)) }
+        ProgressStatus.IN_PROGRESS -> Surface(color = MaterialTheme.colorScheme.surface, shape = CircleShape) {
+            Text(
+                stringResource(R.string.progress_in_progress),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = TtSpacing.s1, vertical = TtSpacing.s1 / 4),
+            )
         }
-        Box(
-            Modifier.size(LearnSize.disc).background(bg, CircleShape)
-                .then(if (status == null) Modifier.border(TtBorderWidth.hairline, TtTheme.colors.borderStrong, CircleShape) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(glyph, style = TtTypeA.panelTitle, color = fg, maxLines = 1)
-        }
+        null -> Unit
     }
 }
 

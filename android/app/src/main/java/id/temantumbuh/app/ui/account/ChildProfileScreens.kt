@@ -2,6 +2,7 @@ package id.temantumbuh.app.ui.account
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +61,6 @@ internal fun ChildrenSection(s: AccountChildrenUi, navigate: (String) -> Unit, o
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TtSectionLabel(stringResource(R.string.child_section_title), Modifier.weight(1f))
-            if (s.serverMode && s.premium == true) PremiumChip(stringResource(R.string.child_premium_active))
             if (s.available && !s.loading && s.error == null && s.children.isNotEmpty()) {
                 // TT-043: without Premium the button says so (lock + "Premium") and opens the offer, not the form.
                 val addLabel = stringResource(if (s.addNeedsPremium) R.string.child_add_premium_cd else R.string.child_add_profile)
@@ -111,21 +112,23 @@ internal fun ChildrenSection(s: AccountChildrenUi, navigate: (String) -> Unit, o
                 if (s.children.size > 1) {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(TtSpacing.s2),
+                        horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3),
                     ) {
                         // TT-033 (ADR 0018 amended): profiles are never locked; every tile selects.
-                        s.children.forEach { c ->
-                            ChildTile(c, selected = c.profile.id == s.selectedId, onClick = { onSelect(c.profile.id) })
+                        s.children.forEachIndexed { i, c ->
+                            ChildTile(c, i, selected = c.profile.id == s.selectedId, onClick = { onSelect(c.profile.id) })
                         }
                     }
                 }
                 val sel = s.selected
-                if (sel != null) SelectedChildCard(sel) { navigate(Routes.childEdit(sel.profile.id)) }
+                if (sel != null) {
+                    val index = s.children.indexOfFirst { it.profile.id == sel.profile.id }.coerceAtLeast(0)
+                    SelectedChildCard(sel, index) { navigate(Routes.childEdit(sel.profile.id)) }
+                }
                 else Text(stringResource(R.string.child_pick_hint), style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText)
             }
         }
         if (s.demoEnabled) TtBanner(stringResource(R.string.child_demo_note_short), BadgeTone.INFO)
-        else if (s.serverMode && s.children.isNotEmpty()) Text(stringResource(R.string.child_server_note), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
     }
 }
 
@@ -136,80 +139,112 @@ private fun PremiumChip(text: String) {
     }
 }
 
+/** Avatar colours of the child profiles, cycling through the theme containers (never hard-coded colours). */
 @Composable
-private fun ChildTile(c: ChildProfileView, selected: Boolean, onClick: () -> Unit) {
+private fun kidColors(index: Int): Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> {
     val cs = MaterialTheme.colorScheme
+    val c = TtTheme.colors
+    return when (Math.floorMod(index, 4)) {
+        0 -> cs.tertiaryContainer to cs.onTertiaryContainer
+        1 -> c.accentContainer to c.onAccentContainer
+        2 -> c.infoContainer to c.onInfoContainer
+        else -> cs.primaryContainer to cs.onPrimaryContainer
+    }
+}
+
+private fun initialOf(name: String): String = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+
+/** Profile picker tile: a round initial avatar (ring when selected) with the nickname below. */
+@Composable
+private fun ChildTile(c: ChildProfileView, index: Int, selected: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val (bg, fg) = kidColors(index)
     val state = if (selected) stringResource(R.string.child_state_selected) else stringResource(R.string.a11y_not_selected)
     Surface(
         selected = selected,
         onClick = onClick,
-        shape = TtPillShape,
-        color = if (selected) cs.secondaryContainer else cs.surface,
-        contentColor = if (selected) cs.onSecondaryContainer else cs.onSurface,
-        border = BorderStroke(if (selected) TtBorderWidth.strong else TtBorderWidth.hairline, if (selected) cs.primary else cs.outlineVariant),
-        modifier = Modifier.semantics {
+        shape = MaterialTheme.shapes.large,
+        color = if (selected) cs.surface else androidx.compose.ui.graphics.Color.Transparent,
+        border = if (selected) BorderStroke(TtBorderWidth.strong, cs.primary) else null,
+        modifier = Modifier.widthIn(min = ChildSize.tileMinWidth).semantics {
             role = Role.RadioButton
             stateDescription = state
         },
     ) {
-        Row(
-            Modifier.padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(TtSpacing.s1),
+        Column(
+            Modifier.padding(horizontal = TtSpacing.s3, vertical = TtSpacing.s2),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(TtSpacing.s1),
         ) {
-            Text(c.profile.nickname, style = TtTypeA.rowTitle)
-            Text("·", color = TtTheme.colors.mutedText)
-            Text(childAgeText(c.estimatedAge).asString(), style = MaterialTheme.typography.bodySmall, color = if (selected) cs.onSecondaryContainer else TtTheme.colors.mutedText)
+            Box(Modifier.size(ChildSize.tileAvatar).background(bg, CircleShape), contentAlignment = Alignment.Center) {
+                Text(initialOf(c.profile.nickname), style = TtTypeA.panelTitle, color = fg)
+            }
+            Text(c.profile.nickname, style = TtTypeA.rowTitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(childAgeText(c.estimatedAge).asString(), style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
         }
     }
 }
 
+private object ChildSize {
+    val tileMinWidth = 88.dp
+    val tileAvatar = 48.dp
+    val cardAvatar = 60.dp
+}
+
+/** Selected profile: a tinted header (avatar, nickname, age and birth-year pills, edit button) and the learning needs. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SelectedChildCard(c: ChildProfileView, onEdit: () -> Unit) {
+private fun SelectedChildCard(c: ChildProfileView, index: Int, onEdit: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val muted = TtTheme.colors.mutedText
-    val initial = c.profile.nickname.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-    TtRowGroup {
-        Column(Modifier.padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TtSpacing.s3)) {
+    val (bg, fg) = kidColors(index)
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = cs.surface,
+        border = BorderStroke(TtBorderWidth.hairline, cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().background(cs.secondaryContainer).padding(start = TtSpacing.s4, end = TtSpacing.s2, top = TtSpacing.s3, bottom = TtSpacing.s3),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Box(
-                    Modifier.size(TtSize.listItemMin).background(cs.secondaryContainer, CircleShape),
+                    Modifier.size(ChildSize.cardAvatar).background(bg, CircleShape).border(TtBorderWidth.strong, cs.surface, CircleShape),
                     contentAlignment = Alignment.Center,
-                ) {
-                    Text(initial, style = TtTypeA.panelTitle, color = cs.onSecondaryContainer)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(c.profile.nickname, style = TtTypeA.panelTitle, modifier = Modifier.semantics { heading() })
-                    Text(
-                        "${childAgeText(c.estimatedAge).asString()} · Lahir ${c.profile.birthYear}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = muted,
-                    )
-                }
-                val editA11y = stringResource(R.string.child_edit_a11y, c.profile.nickname)
-                TtTextButton(stringResource(R.string.action_edit), onClick = onEdit, modifier = Modifier.semantics { contentDescription = editA11y })
-            }
-            if (c.ageNotice) TtBanner(CHILD_AGE_NOTICE.asString(), BadgeTone.WARNING)
-            HorizontalDivider(color = cs.outlineVariant)
-            Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-                Text(stringResource(R.string.field_learning_needs), style = MaterialTheme.typography.labelLarge, color = muted)
-                if (c.profile.learningNeeds.isEmpty()) {
-                    Text(stringResource(R.string.value_not_filled), style = MaterialTheme.typography.bodyMedium, color = muted)
-                } else {
+                ) { Text(initialOf(c.profile.nickname), style = TtTypeA.pageTitle, color = fg) }
+                Spacer(Modifier.width(TtSpacing.s3))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
+                    Text(c.profile.nickname, style = TtTypeA.panelTitle, color = cs.onSecondaryContainer, modifier = Modifier.semantics { heading() })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(TtSpacing.s1), verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-                        c.profile.learningNeeds.forEach { NeedPill(learningNeedLabel(it).asString()) }
+                        InfoPill(childAgeText(c.estimatedAge).asString())
+                        InfoPill(stringResource(R.string.child_born_year, c.profile.birthYear))
                     }
                 }
+                val editA11y = stringResource(R.string.child_edit_a11y, c.profile.nickname)
+                IconButton(
+                    onClick = onEdit,
+                    colors = IconButtonDefaults.iconButtonColors(containerColor = cs.surface, contentColor = cs.primary),
+                    modifier = Modifier.size(TtSize.minTouch),
+                ) { Icon(Icons.Filled.Edit, contentDescription = editA11y, modifier = Modifier.size(TtIconSize.md)) }
+            }
+            // Simple card (2026-12-10): the learning needs are one short line, not a chip block.
+            Column(Modifier.padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s3), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
+                if (c.ageNotice) TtBanner(CHILD_AGE_NOTICE.asString(), BadgeTone.WARNING)
+                val needs = c.profile.learningNeeds.map { learningNeedLabel(it).asString() }
+                Text(
+                    stringResource(R.string.child_needs_line, needs.joinToString(", ").ifEmpty { stringResource(R.string.value_not_filled) }),
+                    style = MaterialTheme.typography.bodyMedium, color = muted,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun NeedPill(text: String) {
-    Surface(shape = TtPillShape, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-        Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = TtSpacing.s3, vertical = TtSpacing.s1))
+private fun InfoPill(text: String) {
+    Surface(shape = TtPillShape, color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
+        Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = TtSpacing.s2, vertical = TtSpacing.s1 / 2))
     }
 }
 

@@ -6,6 +6,8 @@
 //	go run ./cmd/seed reference -expect-db NAME -expect-port PORT
 //	go run ./cmd/seed admin -expect-db NAME -expect-port PORT -email EMAIL [-name NAME]
 //	go run ./cmd/seed admin -expect-db NAME -expect-port PORT -email EMAIL -admin-id ID -confirm-reset-admin EMAIL
+//	go run ./cmd/seed teacher -expect-db NAME -expect-port PORT -email EMAIL -name NAME
+//	go run ./cmd/seed materials -expect-db NAME -expect-port PORT -manifest FILE -storage-dir DIR
 //	go run ./cmd/seed demo -expect-db temantumbuh_demo -expect-port PORT [-confirm-existing-data temantumbuh_demo]
 //
 // Only `migrate` changes the schema, and only after the fail-closed gate; the other subcommands

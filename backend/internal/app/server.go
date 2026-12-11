@@ -27,6 +27,7 @@ import (
 	"github.com/temantumbuh/backend/internal/notify"
 	"github.com/temantumbuh/backend/internal/payment"
 	"github.com/temantumbuh/backend/internal/platform"
+	"github.com/temantumbuh/backend/internal/video"
 )
 
 type Server struct {
@@ -40,6 +41,9 @@ type Server struct {
 	// Mailer sends verification email (TT-034). nil: built from Cfg by Router when SMTP is configured;
 	// still nil (or not Configured) means email is not configured.
 	Mailer mail.Sender
+	// Video is the LiveKit server for in-app video calls (TT-048, ADR 0025). nil: built from Cfg by Router
+	// when configured; still nil means video is not configured (503 VIDEO_NOT_CONFIGURED).
+	Video  *video.LiveKit
 	Issuer *auth.Issuer
 	Log    *slog.Logger
 	Now    func() time.Time
@@ -69,6 +73,7 @@ func (s *Server) Router() *gin.Engine {
 	r.Use(s.requestLog(), securityHeaders(), s.cors(), bodyLimit())
 	r.NoRoute(func(c *gin.Context) { httpx.Fail(c, httpx.E(404, "NOT_FOUND", "Endpoint tidak ditemukan")) })
 	s.initMailer()
+	s.initVideo()
 
 	mw := &auth.Middleware{Issuer: s.Issuer, DB: s.DB.Pool}
 	// Per-client buckets (client = real IP forwarded by the authenticated BFF, else RemoteAddr).
@@ -134,6 +139,7 @@ func (s *Server) Router() *gin.Engine {
 	any.POST("/consultation-sessions/:id/end", s.endConsultationSession)
 	any.GET("/consultation-sessions/:id/messages", s.listConsultationMessages)
 	any.POST("/consultation-sessions/:id/messages", s.sendConsultationMessage)
+	any.POST("/consultation-sessions/:id/video", s.consultationVideo)
 
 	// Parent
 	p := v1.Group("", mw.Required(), auth.RequireRole(auth.RoleParent))
@@ -465,7 +471,7 @@ type reasonReq struct {
 func (s *Server) ready(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
 	defer cancel()
-	out := gin.H{"postgres": "up", "redis": "down", "mongo": "down", "midtrans": "not_configured", "fcm": "not_configured", "email": "not_configured"}
+	out := gin.H{"postgres": "up", "redis": "down", "mongo": "down", "midtrans": "not_configured", "fcm": "not_configured", "email": "not_configured", "video": "not_configured"}
 	status := 200
 	if err := s.DB.Pool.Ping(ctx); err != nil {
 		out["postgres"], status = "down", 503
@@ -484,6 +490,9 @@ func (s *Server) ready(c *gin.Context) {
 	}
 	if s.emailConfigured() {
 		out["email"] = "configured"
+	}
+	if s.videoConfigured() {
+		out["video"] = "configured"
 	}
 	out["cache_stats"] = gin.H{"hits": s.Cache.Stats.Hits.Load(), "misses": s.Cache.Stats.Misses.Load(), "errors": s.Cache.Stats.Errors.Load()}
 	c.JSON(status, out)

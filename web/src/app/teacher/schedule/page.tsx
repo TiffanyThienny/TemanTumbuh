@@ -153,7 +153,8 @@ function PricingSection({ services, onSaved }: { services: Service[]; onSaved: (
     >
       <p className="mb-3 text-sm text-muted">
         Tentukan biaya dan durasi konsultasi Anda sebelum mengatur jadwal. Semua konsultasi dilakukan secara online di aplikasi melalui{" "}
-        <strong>Chat</strong> atau <strong>Video Call (VC)</strong> (tanpa kunjungan ke rumah).
+        <strong>Chat</strong> atau <strong>Video Call (VC)</strong> (tanpa kunjungan ke rumah). Sesuai Syarat &amp; Ketentuan, sesi,
+        komunikasi dan pembayaran tidak boleh dipindahkan ke luar TemanTumbuh (misalnya WhatsApp, Zoom atau transfer langsung).
       </p>
       {error ? (
         <div className="mb-3">

@@ -24,7 +24,7 @@ export default function TeacherConsultationSessionPage() {
     <>
       <PageHeader
         title="Sesi konsultasi"
-        description="Konsultasi berlangsung hanya di TemanTumbuh, lewat chat. Tidak ada tautan pertemuan di luar aplikasi."
+        description="Konsultasi berlangsung hanya di TemanTumbuh, lewat chat atau video call. Tidak ada tautan pertemuan di luar aplikasi."
         actions={
           <LinkButton href="/teacher/consultations" variant="secondary">
             Kembali ke Konsultasi

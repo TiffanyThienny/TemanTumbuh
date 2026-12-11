@@ -140,9 +140,10 @@ export async function logout(): Promise<void> {
   try {
     await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
   } finally {
-    // Full navigation on purpose: drop all client state after the session ends.
+    // Full navigation on purpose: drop all client state after the session ends. A deliberate logout lands on
+    // the public landing page; session expiry still goes to /login (see the 401 handler above).
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign("/login");
+    window.location.assign("/");
   }
 }
 

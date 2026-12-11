@@ -667,7 +667,7 @@ fun SubscriptionScreen(container: AppContainer, onBack: () -> Unit, navigate: (S
             is UiState.Error -> ErrorView(st.message.asString(), st.offline, { vm.load() })
             is UiState.Success -> {
                 val d = st.data
-                val shown = if (yearly && d.yearly.isNotEmpty()) d.yearly else d.plans
+                val shown = plansForPeriod(d.plans, d.yearly, yearly)
                 LazyColumn(
                     contentPadding = PaddingValues(start = TtSpacing.screen, end = TtSpacing.screen, top = TtSpacing.s2, bottom = TtSpacing.s8),
                     verticalArrangement = Arrangement.spacedBy(TtSpacing.cardGap),
@@ -680,9 +680,10 @@ fun SubscriptionScreen(container: AppContainer, onBack: () -> Unit, navigate: (S
                             EmptyView(stringResource(R.string.plans_monthly_empty), description = stringResource(R.string.plans_monthly_empty_body))
                         }
                     }
+                    val activePlanId = d.current?.takeIf { !it.isSimulated && it.subscription.status == "ACTIVE" }?.subscription?.plan?.id
                     items(shown, key = { it.id }) { p ->
                         val monthlyTwin = if (isYearlyPlan(p)) d.plans.firstOrNull { it.access == p.access } else null
-                        PlanCard(p, monthlyTwin, recommended = p.access == PlanAccess.ALL && shown.count { it.access != PlanAccess.ALL } >= 2) {
+                        PlanCard(p, monthlyTwin, recommended = isRecommendedPlan(p, shown), active = p.id == activePlanId) {
                             navigate(Routes.checkout("SUBSCRIPTION", p.id))
                         }
                     }
@@ -770,96 +771,6 @@ private fun AccessChip(label: String, open: Boolean, modifier: Modifier) {
             Column {
                 Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 2)
                 Text(state, style = MaterialTheme.typography.bodySmall, color = TtTheme.colors.mutedText)
-            }
-        }
-    }
-}
-
-/** Monthly / yearly switch (two big segments, the yearly one says how much is saved). */
-@Composable
-private fun PeriodToggle(yearly: Boolean, onChange: (Boolean) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = cs.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(TtSpacing.s1).selectableGroup()) {
-            listOf(false to R.string.plans_period_monthly, true to R.string.plans_period_yearly).forEach { (isYear, label) ->
-                val selected = yearly == isYear
-                Surface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = if (selected) cs.primary else Color.Transparent,
-                    contentColor = if (selected) cs.onPrimary else cs.onSurface,
-                    modifier = Modifier.weight(1f).heightIn(min = TtSize.minTouch)
-                        .selectable(selected = selected, role = Role.Tab, onClick = { onChange(isYear) }),
-                ) {
-                    Column(Modifier.padding(vertical = TtSpacing.s2), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(label), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        if (isYear) Text(stringResource(R.string.plans_yearly_save), style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlanCard(p: Plan, monthlyTwin: Plan?, recommended: Boolean, onChoose: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val (band, onBand, tag) = when (p.access) {
-        PlanAccess.AI -> Triple(TtTheme.colors.accentContainer, TtTheme.colors.onAccentContainer, R.string.plan_access_ai)
-        PlanAccess.ALL -> Triple(cs.primaryContainer, cs.onPrimaryContainer, R.string.plan_access_all)
-        else -> Triple(TtTheme.colors.infoContainer, TtTheme.colors.onInfoContainer, R.string.plan_access_materials)
-    }
-    val yearly = isYearlyPlan(p)
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = cs.surface,
-        border = BorderStroke(if (recommended) TtBorderWidth.strong else TtBorderWidth.hairline, if (recommended) cs.primary else cs.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column {
-            Box(Modifier.fillMaxWidth().background(band).padding(horizontal = TtSpacing.s4, vertical = TtSpacing.s3)) {
-                Column(verticalArrangement = Arrangement.spacedBy(TtSpacing.s1)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(tag), style = MaterialTheme.typography.labelLarge, color = onBand, modifier = Modifier.weight(1f))
-                        if (recommended) TtStatusTag(stringResource(R.string.plan_recommended), BadgeTone.SUCCESS)
-                    }
-                    Text(p.name, style = TtTypeA.panelTitle, color = onBand, modifier = Modifier.semantics { heading() })
-                }
-            }
-            Column(Modifier.padding(TtSpacing.s4), verticalArrangement = Arrangement.spacedBy(TtSpacing.s2)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(formatRupiah(p.price), style = TtTypeA.pageTitle, color = cs.primary)
-                    Spacer(Modifier.width(TtSpacing.s1))
-                    Text(
-                        when {
-                            yearly -> stringResource(R.string.plan_per_year)
-                            isMonthlyPlan(p) -> stringResource(R.string.plan_per_month)
-                            else -> stringResource(R.string.plan_per_days, p.durationDays)
-                        },
-                        style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText, modifier = Modifier.padding(bottom = TtSpacing.s1),
-                    )
-                }
-                if (yearly) {
-                    val saved = monthlyTwin?.let { it.price * 12 - p.price }?.takeIf { it > 0 }
-                    Text(
-                        if (saved != null) stringResource(R.string.plan_year_equiv_saved, formatRupiah(monthlyEquivalent(p)), formatRupiah(saved))
-                        else stringResource(R.string.plan_year_equiv, formatRupiah(monthlyEquivalent(p))),
-                        style = MaterialTheme.typography.labelLarge, color = TtTheme.colors.success,
-                    )
-                }
-                Text(
-                    p.description.ifBlank { stringResource(R.string.plan_default_description, p.durationDays) },
-                    style = MaterialTheme.typography.bodyMedium, color = TtTheme.colors.mutedText,
-                )
-                p.benefits.forEach { b ->
-                    Row(verticalAlignment = Alignment.Top) {
-                        Icon(Icons.Filled.Check, contentDescription = null, tint = TtTheme.colors.success, modifier = Modifier.size(TtIconSize.md))
-                        Spacer(Modifier.width(TtSpacing.s2))
-                        Text(b, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                Spacer(Modifier.height(TtSpacing.s1))
-                if (recommended) TtPrimaryButton(stringResource(R.string.plan_choose_named, p.name), onClick = onChoose, modifier = Modifier.fillMaxWidth())
-                else TtSecondaryButton(stringResource(R.string.plan_choose_named, p.name), onClick = onChoose, modifier = Modifier.fillMaxWidth())
             }
         }
     }

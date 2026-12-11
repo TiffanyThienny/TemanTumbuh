@@ -138,6 +138,8 @@ func expireSessionTx(ctx context.Context, tx pgx.Tx, r *sessionRow, now time.Tim
 }
 
 // endSessionTx moves a locked ACTIVE session to ENDED. ENDED is terminal: the WHERE clause never reopens.
+// The session is also recorded in the request's ended-session collector (if any), so its video room is
+// closed after the commit (TT-048, ADR 0025).
 func endSessionTx(ctx context.Context, tx pgx.Tx, r *sessionRow, reason string, now time.Time) error {
 	err := tx.QueryRow(ctx, `UPDATE consultation_sessions SET status='ENDED', end_reason=$2, ended_at=GREATEST($3::timestamptz, started_at), updated_at=now()
 		WHERE id=$1 AND status='ACTIVE' RETURNING status, end_reason, ended_at`, r.dto.ID, reason, now).
@@ -145,7 +147,22 @@ func endSessionTx(ctx context.Context, tx pgx.Tx, r *sessionRow, reason string, 
 	if platform.IsNoRows(err) {
 		return errors.New("consultation session changed while locked") // impossible under the row lock
 	}
+	if err == nil {
+		if col, ok := ctx.Value(endedSessionsKey{}).(*endedSessions); ok {
+			col.ids = append(col.ids, r.dto.ID)
+		}
+	}
 	return err
+}
+
+// endedSessions collects the sessions a request ended; their video rooms are closed after the commit.
+type endedSessions struct{ ids []uuid.UUID }
+
+type endedSessionsKey struct{}
+
+func withEndedSessions(ctx context.Context) (context.Context, *endedSessions) {
+	col := &endedSessions{}
+	return context.WithValue(ctx, endedSessionsKey{}, col), col
 }
 
 // markPresentTx records a start, join or heartbeat of role: sets *_joined_at once and *_last_seen_at always.
@@ -204,7 +221,7 @@ func (s *Server) sessionTx(c *gin.Context, fn func(ctx context.Context, tx pgx.T
 	if err != nil {
 		return nil, sessionNotFound()
 	}
-	ctx := c.Request.Context()
+	ctx, ended := withEndedSessions(c.Request.Context())
 	now := s.now()
 	var out *sessionRow
 	var fail error
@@ -226,6 +243,7 @@ func (s *Server) sessionTx(c *gin.Context, fn func(ctx context.Context, tx pgx.T
 	if err != nil {
 		return nil, err
 	}
+	s.closeVideoRooms(ended.ids)
 	return out, fail
 }
 
@@ -286,7 +304,7 @@ func (s *Server) startSession(c *gin.Context, role string) {
 		httpx.Fail(c, err)
 		return
 	}
-	ctx := c.Request.Context()
+	ctx, ended := withEndedSessions(c.Request.Context())
 	now := s.now()
 	var out *sessionRow
 	var fail error
@@ -326,6 +344,7 @@ func (s *Server) startSession(c *gin.Context, role string) {
 		return nil
 	})
 	if err == nil {
+		s.closeVideoRooms(ended.ids)
 		err = fail
 	}
 	if err != nil {
@@ -423,7 +442,7 @@ func (s *Server) bookingSessions(c *gin.Context, role string) {
 		httpx.Fail(c, err)
 		return
 	}
-	ctx := c.Request.Context()
+	ctx, ended := withEndedSessions(c.Request.Context())
 	now := s.now()
 	out := []ConsultationSessionDTO{}
 	err = s.DB.Tx(ctx, func(tx pgx.Tx) error {
@@ -456,6 +475,7 @@ func (s *Server) bookingSessions(c *gin.Context, role string) {
 		httpx.Fail(c, err)
 		return
 	}
+	s.closeVideoRooms(ended.ids)
 	httpx.OK(c, out)
 }
 

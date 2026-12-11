@@ -409,7 +409,7 @@ private fun LegalConsentRow(
     }
 }
 
-/** Logo tile sizes of the auth header; everything else uses the theme tokens. */
+/** Logo heights of the auth header; everything else uses the theme tokens. */
 private val LogoSizeFull = 68.dp
 private val LogoSizeCompact = 52.dp
 
@@ -514,16 +514,12 @@ private fun AuthHeader(compact: Boolean, onBack: (() -> Unit)?) {
                 .semantics(mergeDescendants = true) {},
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = cs.surface,
-                border = BorderStroke(TtBorderWidth.hairline, cs.outlineVariant),
-                shadowElevation = TtElevation.level1,
-                modifier = Modifier.size(if (compact) LogoSizeCompact else LogoSizeFull),
-            ) {
-                // The app's sprout mark (launcher foreground vector); the wordmark below names it.
-                Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.fillMaxSize())
-            }
+            // The puzzle mascots logo (TT-045 rev 9); the wordmark below names it.
+            Image(
+                painterResource(R.drawable.tt_logo_mark),
+                contentDescription = null,
+                modifier = Modifier.height(if (compact) LogoSizeCompact else LogoSizeFull),
+            )
             Spacer(Modifier.height(TtSpacing.s3))
             Text(
                 stringResource(R.string.app_name),

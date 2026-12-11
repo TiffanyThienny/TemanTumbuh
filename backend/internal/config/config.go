@@ -43,6 +43,12 @@ type Config struct {
 	SMTPPassword string
 	SMTPFrom     string
 
+	// LiveKit video calls (TT-048, ADR 0025). Configured only when URL, key and secret are all set.
+	LiveKitURL       string
+	LiveKitAPIURL    string
+	LiveKitAPIKey    string
+	LiveKitAPISecret string
+
 	// BFFSharedSecret authenticates X-TT-Client-IP sent by the Next.js BFF (rate limiting only).
 	BFFSharedSecret string
 
@@ -108,6 +114,10 @@ func Load() (*Config, error) {
 		SMTPPassword:            os.Getenv("SMTP_PASSWORD"), // not trimmed: a password may contain spaces
 		SMTPFrom:                getenv("SMTP_FROM", ""),
 		WorkersEnabled:          getbool("WORKERS_ENABLED", true),
+		LiveKitURL:              strings.TrimRight(getenv("LIVEKIT_URL", ""), "/"),
+		LiveKitAPIURL:           strings.TrimRight(getenv("LIVEKIT_API_URL", ""), "/"),
+		LiveKitAPIKey:           getenv("LIVEKIT_API_KEY", ""),
+		LiveKitAPISecret:        getenv("LIVEKIT_API_SECRET", ""),
 	}
 	for _, o := range strings.Split(getenv("CORS_ORIGINS", "http://localhost:3000"), ",") {
 		if o = strings.TrimSpace(o); o != "" {
@@ -142,6 +152,7 @@ func Load() (*Config, error) {
 		errs = append(errs, fmt.Errorf("PAYMENT_EXPIRY_MINUTES must be 5..1440"))
 	}
 	errs = append(errs, c.loadSMTP()...)
+	errs = append(errs, c.checkLiveKit()...)
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
@@ -176,6 +187,41 @@ func (c *Config) loadSMTP() []error {
 		errs = append(errs, errors.New("SMTP_USERNAME and SMTP_PASSWORD must be set together"))
 	}
 	return errs
+}
+
+// checkLiveKit validates the LiveKit settings. Error messages never contain values.
+func (c *Config) checkLiveKit() []error {
+	set := 0
+	for _, v := range []string{c.LiveKitURL, c.LiveKitAPIKey, c.LiveKitAPISecret} {
+		if v != "" {
+			set++
+		}
+	}
+	if set == 0 {
+		return nil
+	}
+	var errs []error
+	if set != 3 {
+		errs = append(errs, errors.New("LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be set together"))
+	}
+	if c.LiveKitURL != "" && !strings.HasPrefix(c.LiveKitURL, "ws://") && !strings.HasPrefix(c.LiveKitURL, "wss://") {
+		errs = append(errs, errors.New("LIVEKIT_URL must start with ws:// or wss://"))
+	}
+	if c.LiveKitAPIURL != "" && !strings.HasPrefix(c.LiveKitAPIURL, "http://") && !strings.HasPrefix(c.LiveKitAPIURL, "https://") {
+		errs = append(errs, errors.New("LIVEKIT_API_URL must start with http:// or https://"))
+	}
+	if c.LiveKitAPISecret != "" && len(c.LiveKitAPISecret) < 32 {
+		errs = append(errs, errors.New("LIVEKIT_API_SECRET must be at least 32 characters"))
+	}
+	if c.Env == "production" && strings.HasPrefix(c.LiveKitURL, "ws://") {
+		errs = append(errs, errors.New("LIVEKIT_URL must use wss:// in production"))
+	}
+	return errs
+}
+
+// LiveKitConfigured reports whether in-app video calls are configured.
+func (c *Config) LiveKitConfigured() bool {
+	return c.LiveKitURL != "" && c.LiveKitAPIKey != "" && c.LiveKitAPISecret != ""
 }
 
 // EmailConfigured reports whether an SMTP provider is configured.

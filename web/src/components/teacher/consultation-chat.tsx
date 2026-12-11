@@ -12,6 +12,7 @@ import { Banner } from "@/components/ui/states";
 import { TextArea } from "@/components/ui/field";
 import { useConfirm } from "@/components/ui/dialog";
 import { ConsultationSessionController, endReasonText, sessionWindow, type SessionDeps, type SessionPhase } from "./consultation-session";
+import { VideoCallPanel, isVideoChannel } from "./video-call";
 
 export function SessionStatusBadge({ phase }: { phase: SessionPhase }) {
   if (phase === "active")
@@ -194,8 +195,8 @@ export function ConsultationChat({
         {phase === "idle" || phase === "starting" ? (
           <>
             <p className="text-sm text-muted">
-              Konsultasi berlangsung lewat chat di TemanTumbuh. Sesi aktif selama halaman ini terbuka. Menutup, meninggalkan, atau menyembunyikan halaman ini
-              akan mengakhiri sesi.
+              Konsultasi berlangsung {isVideoChannel(booking.service.channel) ? "lewat video call dan chat" : "lewat chat"} di TemanTumbuh. Sesi aktif
+              selama halaman ini terbuka. Menutup, meninggalkan, atau menyembunyikan halaman ini akan mengakhiri sesi.
             </p>
             <div>
               <Button icon="chat" loading={phase === "starting"} disabledReason={startDisabledReason} onClick={() => void ctl.start()}>
@@ -219,6 +220,7 @@ export function ConsultationChat({
               </div>
             </dl>
             {snap.connectionIssue ? <Banner tone="warning">Koneksi terganggu. Mencoba lagi…</Banner> : null}
+            {isVideoChannel(booking.service.channel) ? <VideoCallPanel sessionId={s.id} parentName={parentName} /> : null}
           </>
         ) : null}
 

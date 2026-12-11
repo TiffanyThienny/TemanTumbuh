@@ -343,6 +343,20 @@ data class ConsultationSession(
     val isActive: Boolean get() = status == "ACTIVE"
 }
 
+/**
+ * `POST /consultation-sessions/{id}/video` (TT-048, ADR 0025): a short-lived LiveKit token for the session's
+ * room. Kept only in memory while the call runs; never stored, logged or shown.
+ */
+@Serializable
+data class ConsultationVideo(
+    val url: String,
+    val room: String,
+    val token: String,
+    @SerialName("expires_at") val expiresAt: String? = null,
+) {
+    override fun toString(): String = "ConsultationVideo(room=$room)" // never print the token
+}
+
 /** One chat message; [seq] is the polling cursor (monotonic for the whole database, gaps are normal). */
 @Serializable
 data class ConsultationMessage(

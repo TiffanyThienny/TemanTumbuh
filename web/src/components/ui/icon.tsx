@@ -27,6 +27,7 @@ const PATHS: Record<string, string> = {
   book: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5zm0 14a2 2 0 0 1 2-2h13",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4m8-4v4",
   chat: "M4 5h16v11H8l-4 4V5z",
+  video: "M3 7h12v10H3zM15 10l6-3v10l-6-3",
   wallet: "M3 7h18v12H3zM3 7l3-4h12l3 4M16 13h2",
   shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3zm-3 9 2 2 4-4",
   tag: "M3 12V3h9l9 9-9 9-9-9zM8 8h.01",

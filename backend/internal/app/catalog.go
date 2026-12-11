@@ -682,6 +682,7 @@ func (s *Server) adminIntegrations(c *gin.Context) {
 		"midtrans": gin.H{"configured": s.Pay != nil && s.Pay.Configured(), "is_production": s.Pay != nil && s.Pay.IsProduction()},
 		"fcm":      gin.H{"configured": s.Pusher != nil && s.Pusher.Configured()},
 		"email":    gin.H{"configured": s.emailConfigured()}, // TT-034: SMTP configured (never returns credentials)
+		"video":    gin.H{"configured": s.videoConfigured()}, // TT-048: LiveKit configured (never returns the key or secret)
 		"redis":    redis,
 		"mongo":    mongo,
 	})

@@ -17,8 +17,8 @@ import java.io.File
 import java.util.UUID
 
 /**
- * Local store of "Benda Kesayanganku" (TT-035, ADR 0021): app-private files only, never sent to a server.
- * `files/my_objects/library.json` holds names and photo embeddings; `files/my_objects/<objectId>/<photoId>.jpg`
+ * Local store of "Benda Kesayanganku" (TT-035, ADR 0021): app-private files only, never sent to a server, one
+ * store per child learning profile. `library.json` holds names and photo embeddings; `<objectId>/<photoId>.jpg`
  * holds a small thumbnail (≤ 256 px) per photo. Deleting an object deletes its folder.
  */
 class MyObjectStore private constructor(private val dir: File) {
@@ -129,10 +129,35 @@ class MyObjectStore private constructor(private val dir: File) {
 
     companion object {
         private const val LIBRARY = "library.json"
-        @Volatile private var instance: MyObjectStore? = null
+        private const val ROOT = "my_objects"
+        private const val CHILDREN = "children"
+        private val instances = HashMap<String, MyObjectStore>()
+        @Volatile private var legacyChecked = false
 
-        fun get(context: Context): MyObjectStore = instance ?: synchronized(this) {
-            instance ?: MyObjectStore(File(context.applicationContext.filesDir, "my_objects")).also { instance = it }
+        /**
+         * The store of one child learning profile (human request 2026-12-10: every child has their own
+         * objects, so another account or another child never sees them): `files/my_objects/children/<childId>/`.
+         */
+        fun forChild(context: Context, childId: String): MyObjectStore = synchronized(this) {
+            val root = File(context.applicationContext.filesDir, ROOT)
+            if (!legacyChecked) { purgeLegacy(root); legacyChecked = true }
+            val key = LocalChildKey.of(childId)
+            instances.getOrPut(key) { MyObjectStore(File(File(root, CHILDREN), key)) }
+        }
+
+        /** Deletes the objects and photos of a child whose profile was deleted. */
+        fun deleteChild(context: Context, childId: String) = synchronized(this) {
+            val key = LocalChildKey.of(childId)
+            instances.remove(key)
+            File(File(File(context.applicationContext.filesDir, ROOT), CHILDREN), key).deleteRecursively()
+        }
+
+        /**
+         * Before 2026-12-10 one library was shared by every account on the phone. Its owner is unknown, so it
+         * is deleted instead of being shown to whoever signs in next.
+         */
+        private fun purgeLegacy(root: File) {
+            root.listFiles()?.filter { it.name != CHILDREN }?.forEach { it.deleteRecursively() }
         }
     }
 }

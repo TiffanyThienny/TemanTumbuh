@@ -359,8 +359,10 @@ export function RegisterForm() {
                   <h3 className="font-semibold">2. Akun Guru &amp; Verifikasi</h3>
                   <p>Akun guru harus diverifikasi oleh Admin sebelum dapat mengelola materi, jadwal, atau sesi konsultasi.</p>
                   <h3 className="font-semibold">3. Materi &amp; Konsultasi</h3>
-                  <p>Materi yang diunggah akan ditinjau Admin terlebih dahulu. Konsultasi dilakukan secara online di dalam aplikasi TemanTumbuh.</p>
-                  <h3 className="font-semibold">4. Perubahan</h3>
+                  <p>Materi yang diunggah akan ditinjau Admin terlebih dahulu. Ada dua jenis konsultasi, Chat dan Video Call (VC), dan keduanya berlangsung di dalam TemanTumbuh. Video Call hanya bisa dibuka dari TemanTumbuh oleh guru dan orang tua pada pemesanan tersebut.</p>
+                  <h3 className="font-semibold">4. Semua Dilakukan di Dalam TemanTumbuh</h3>
+                  <p>Semua konsultasi, komunikasi dengan orang tua, dan pembayaran wajib dilakukan di dalam TemanTumbuh. Guru dilarang memindahkan sesi ke aplikasi atau tautan lain (misalnya WhatsApp, Zoom atau Google Meet), membagikan atau meminta nomor telepon, email, akun media sosial atau tautan pertemuan, serta menerima pembayaran di luar TemanTumbuh. Pelanggaran dapat membuat akun guru dibatasi atau dinonaktifkan dan pendapatan yang terkait ditahan.</p>
+                  <h3 className="font-semibold">5. Perubahan</h3>
                   <p>Syarat ini dapat diperbarui sewaktu-waktu dan perubahan penting akan diberitahukan di aplikasi.</p>
                 </>
               ) : (

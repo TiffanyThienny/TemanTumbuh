@@ -244,6 +244,10 @@ interface ConsultationSessionApi {
 
     @POST("consultation-sessions/{id}/messages")
     suspend fun send(@Path("id") sessionId: String, @Body body: SendMessageRequest): Envelope<ConsultationMessage>
+
+    /** TT-048: LiveKit token for a Video Call session (ACTIVE session of a VIDEO_CALL/BOTH booking only). */
+    @POST("consultation-sessions/{id}/video")
+    suspend fun video(@Path("id") sessionId: String): Envelope<ConsultationVideo>
 }
 
 interface NotificationApi {

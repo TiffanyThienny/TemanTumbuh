@@ -1,6 +1,9 @@
 package id.temantumbuh.app.ui.account
 
 import androidx.lifecycle.ViewModel
+import id.temantumbuh.app.domain.model.Subscription
+import id.temantumbuh.app.data.myobjects.MyObjectStore
+import id.temantumbuh.app.ui.tracing.TracingProgress
 import androidx.lifecycle.viewModelScope
 import id.temantumbuh.app.AppContainer
 import id.temantumbuh.app.data.api.AppError
@@ -50,6 +53,8 @@ interface ChildProfilePort {
     suspend fun reset(): Result<Unit>
     /** Server mode: true when `GET /me/subscription` reports an ACTIVE subscription (never decided locally). */
     suspend fun subscriptionActive(): Result<Boolean> = Result.success(false)
+    /** Server mode: the ACTIVE subscription (plan name and end date shown on Akun); null when there is none. */
+    suspend fun activeSubscription(): Result<Subscription?> = Result.success(null)
 }
 
 class ContainerChildProfilePort(private val c: AppContainer, private val clock: DemoClock = DemoClock()) : ChildProfilePort {
@@ -65,10 +70,15 @@ class ContainerChildProfilePort(private val c: AppContainer, private val clock: 
         c.demo.children.create(nickname, birthYear, learningNeeds)
     override suspend fun update(id: String, nickname: String, birthYear: Int, learningNeeds: List<String>) =
         c.demo.children.update(id, nickname, birthYear, learningNeeds)
-    override suspend fun delete(id: String) = c.demo.children.delete(id)
+    /** Also deletes the child's local data on this phone (Benda Kesayanganku photos, Menggambar Ajaib progress). */
+    override suspend fun delete(id: String) = c.demo.children.delete(id).onSuccess {
+        MyObjectStore.deleteChild(c.appContext, id)
+        TracingProgress.deleteChild(c.appContext, id)
+    }
     override suspend fun reset() = c.demo.reset()
     // Server only: a simulated (demo) subscription never opens a server profile.
     override suspend fun subscriptionActive() = c.commerceRepository.currentSubscription().map { isActiveSubscription(it) }
+    override suspend fun activeSubscription() = c.commerceRepository.currentSubscription().map { it?.takeIf(::isActiveSubscription) }
 }
 
 // ---------------------------------------------------------------- pure helpers (unit-tested)
@@ -223,6 +233,8 @@ data class AccountChildrenUi(
     val messageIsError: Boolean = false,
     /** Server mode: the server reports an ACTIVE subscription; null = unknown (not read or the read failed). */
     val premium: Boolean? = null,
+    /** Server mode: the ACTIVE subscription, for "Paket aktif · <plan>" (display only). */
+    val activeSubscription: Subscription? = null,
 ) {
     /** TT-043: a further profile needs Premium (server mode, one free profile, ADR 0018); shown on "+ Tambah". */
     val addNeedsPremium: Boolean get() = serverMode && premium == false && children.isNotEmpty()
@@ -258,7 +270,8 @@ class AccountChildrenViewModel(private val port: ChildProfilePort) : ViewModel()
                 val sel = port.selectedId()
                 // Display only: the server still decides on create (402 CHILD_LIMIT_REACHED).
                 val premium = if (port.serverMode) port.subscriptionActive().getOrNull() else null
-                _state.update { it.copy(loading = false, error = null, children = list, selectedId = sel, premium = premium) }
+                val activeSub = if (port.serverMode && premium == true) port.activeSubscription().getOrNull() else null
+                _state.update { it.copy(loading = false, error = null, children = list, selectedId = sel, premium = premium, activeSubscription = activeSub) }
             },
             onFailure = { e ->
                 _state.update { it.copy(loading = false, error = e.userMessage, offline = e is AppError.Offline) }

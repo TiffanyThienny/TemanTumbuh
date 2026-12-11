@@ -15,6 +15,7 @@ room = "2.6.1"
 datastore = "1.1.1"
 camerax = "1.4.1"
 mediapipe = "0.10.35"
+livekit = "2.32.0"
 browser = "1.8.0"
 firebaseBom = "33.7.0"
 googleServices = "4.4.2"
@@ -23,6 +24,8 @@ androidxJunit = "1.2.1"
 espresso = "3.6.1"
 
 [libraries]
+# In-app Video Call consultations (TT-048, ADR 0025).
+livekit-android = { group = "io.livekit", name = "livekit-android", version.ref = "livekit" }
 mediapipe-tasks-vision = { group = "com.google.mediapipe", name = "tasks-vision", version.ref = "mediapipe" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
